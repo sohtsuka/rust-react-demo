@@ -1,0 +1,9 @@
+[alias]
+# カバレッジ計測 (行・リージョン 100% を強制)。
+# main.rs / src/bin/ は起動処理のみのため除外。/rustlib/src/ は std のソース。
+cov = [
+  "llvm-cov",
+  "--fail-under-lines", "100",
+  "--fail-under-regions", "100",
+  "--ignore-filename-regex", "(src/main\\.rs|src/bin/|/rustlib/src/)",
+]

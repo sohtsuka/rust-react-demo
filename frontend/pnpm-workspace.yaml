@@ -1,0 +1,9 @@
+minimumReleaseAge: 10080
+
+onlyBuiltDependencies:
+  - esbuild
+  - msw
+
+trustPolicy: no-downgrade
+
+trustPolicyIgnoreAfter: 43200

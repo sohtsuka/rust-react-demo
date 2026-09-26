@@ -1,0 +1,75 @@
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yaml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yaml'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # sqlx のクエリはコミット済みの .sqlx/ で型検査する (DB 不要)
+  SQLX_OFFLINE: 'true'
+
+jobs:
+  build:
+    name: Build, Test & Quality
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      # backend/rust-toolchain.toml に書かれたバージョン・コンポーネントをインストールする
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: backend
+
+      - name: Install cargo tools
+        uses: taiki-e/install-action@9983c65e42da123ff25d1f78505eb6de315aa172 # v2.87.20
+        with:
+          tool: cargo-llvm-cov,cargo-deny,cargo-audit
+
+      # Step 1: フォーマットチェック（最速で失敗するチェックを先頭に）
+      - name: Check formatting (rustfmt)
+        run: cargo fmt --check
+
+      # Step 2: 静的解析
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      # Step 3: テスト + カバレッジ検証 (行・リージョン 100%。設定は .cargo/config.toml の cov エイリアス)
+      - name: Test & Coverage
+        run: cargo cov --locked --lcov --output-path lcov.info
+
+      # Step 4: 依存クレートの検査 (ライセンス・脆弱性・取得元)
+      - name: cargo deny
+        run: cargo deny check
+
+      - name: cargo audit
+        run: cargo audit
+
+      # カバレッジレポートは常時保存
+      - name: Upload coverage report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: coverage-lcov
+          path: backend/lcov.info
