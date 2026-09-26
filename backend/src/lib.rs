@@ -6,10 +6,15 @@ pub mod exception;
 pub mod logging;
 pub mod model;
 pub mod repository;
+pub mod security;
 pub mod state;
 pub mod util;
 
-use std::sync::Arc;
+#[cfg(test)]
+#[allow(dead_code)] // 後続のフェーズのテストでも使う補助関数を含む
+pub(crate) mod test_support;
+
+use std::net::SocketAddr;
 
 use axum::Router;
 use axum::middleware;
@@ -21,16 +26,31 @@ use crate::state::AppState;
 
 /// アプリケーションのルーターを組み立てる。
 pub fn build_app(state: AppState) -> Router {
-    Router::new()
+    with_layers(Router::new(), state)
+}
+
+/// ルートに共通のミドルウェアを付ける。外側から順に:
+/// リクエストログ → セキュリティ (セッション・CSRF・認証・URL 認可・ヘッダー) → 500 エラーのログ → ハンドラー
+pub(crate) fn with_layers(routes: Router<AppState>, state: AppState) -> Router {
+    routes
         .layer(middleware::from_fn(exception::log_internal_errors))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::filter::security_filter,
+        ))
+        .layer(middleware::from_fn(util::request_logging::log_requests))
         .with_state(state)
 }
 
 /// 指定のリスナーで HTTP サーバーを起動し、`shutdown` がキャンセルされたら停止する。
 pub async fn serve(listener: TcpListener, state: AppState, shutdown: CancellationToken) -> std::io::Result<()> {
-    axum::serve(listener, build_app(state))
-        .with_graceful_shutdown(shutdown.cancelled_owned())
-        .await
+    // レート制限・ログで接続元アドレスを使うため ConnectInfo を付ける
+    axum::serve(
+        listener,
+        build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown.cancelled_owned())
+    .await
 }
 
 /// DB 接続・マイグレーションを行ってからサーバーを起動する。
@@ -39,36 +59,9 @@ pub async fn run(config: AppConfig, shutdown: CancellationToken) -> anyhow::Resu
     db::migrate(&pool, config.apply_testdata).await?;
     let listener = TcpListener::bind(("0.0.0.0", config.server_port)).await?;
     tracing::info!("Started on port {} (profile: {:?})", config.server_port, config.profile);
-    let state = AppState {
-        config: Arc::new(config),
-        pool,
-    };
+    let state = AppState::new(config, pool);
+    state.sessions.spawn_purge_task(shutdown.clone());
     serve(listener, state, shutdown).await.map_err(anyhow::Error::from)
-}
-
-#[cfg(test)]
-pub(crate) mod test_support {
-    use std::sync::Arc;
-
-    use sqlx::postgres::PgPoolOptions;
-
-    use crate::config::AppConfig;
-    use crate::db;
-    use crate::state::AppState;
-
-    /// DB に接続しない (最初の利用時に接続する) 状態。ルーティングだけを確かめるテスト用。
-    pub fn lazy_state() -> AppState {
-        let config = AppConfig::load(
-            |name| (name == "APP_PROFILE").then(|| "test".to_owned()),
-            Some("ja_JP.UTF-8"),
-        )
-        .unwrap();
-        let pool = PgPoolOptions::new().connect_lazy_with(db::connect_options(&config.db).unwrap());
-        AppState {
-            config: Arc::new(config),
-            pool,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -79,16 +72,17 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::test_support;
     use crate::util::json_body::DefaultLocale;
     use crate::util::locale::Locale;
 
     #[tokio::test]
-    async fn build_app_returns_not_found_for_unknown_route() {
+    async fn build_app_requires_authentication() {
         let response = build_app(test_support::lazy_state())
             .oneshot(Request::get("/api/v1/unknown").body(Body::empty()).unwrap())
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]

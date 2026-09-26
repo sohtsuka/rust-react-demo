@@ -3,7 +3,7 @@
 `spring-react-demo/backend`（Java 25 / Spring Boot 4 / MyBatis）を Rust で書き直し、`rust-react-demo/` に React フロントエンドと合わせた独立リポジトリとして構成するための計画。
 
 - 作成日: 2026-09-26
-- 進捗: Phase 0〜2 完了（2026-09-26）
+- 進捗: Phase 0〜3 完了（2026-09-26）
 - 移行元: `spring-react-demo/`（backend 約 2,000 行、テスト 16 クラス）
 - 移行先: `rust-react-demo/`
 
@@ -103,7 +103,7 @@ rust-react-demo/
 | バリデーション | 自前実装（`util::validation`）＋ regex, stringprep, idna（Email の IDN 判定） | Hibernate Validator |
 | パスワード | argon2, password-hash, rand, base64 | Bouncy Castle / Argon2PasswordEncoder |
 | レート制限 | governor（キー付きレートリミッター） | Bucket4j |
-| セッション / CSRF | 自前実装（dashmap, cookie, uuid） | Spring Session / Spring Security |
+| セッション / CSRF / 認証 | 自前実装（`security` モジュール）＋ uuid（CSRF トークン）, subtle（定数時間比較）, form_urlencoded（`_csrf` パラメーター） | Tomcat HttpSession / Spring Security |
 | エラー | thiserror（ライブラリ部）, anyhow（main のみ） | — |
 | 設定 | toml（層の重ね合わせは自前） | application.yml |
 | ログ | tracing, tracing-subscriber | SLF4J + Logback |
@@ -232,7 +232,7 @@ CSRF 検証が認証より先にあるため、「未認証かつ CSRF トーク
 - 期限切れのエントリはバックグラウンドタスクで定期的に削除する
 - Cookie は `JSESSIONID=<id>; Path=/; HttpOnly; SameSite=Lax`、`Secure` は設定に従う。`Max-Age` / `Expires` は付けない
 - `maximumSessions(1)` は、独自のログインコントローラーでは SessionRegistry に登録されないため**現行では実質無効**。移植しない（差分テストで同時ログインが両方有効なことを確認する）
-- 未認証で保護リソースにアクセスしたとき、Spring は RequestCache のためにセッションを作って JSESSIONID を発行する可能性がある → 差分テストで確認し、Set-Cookie の差が出たら §2-10 に従ってユーザーに確認する
+- 未認証の **GET**（HEAD は含まない）で保護リソースにアクセスすると、Spring は RequestCache のためにセッション（ユーザーなし）を作って JSESSIONID を発行する。ただし favicon、`X-Requested-With: XMLHttpRequest`、Accept のいずれかの型が `application/json`・`multipart/form-data`・`text/event-stream` と互換（`application/*`, `text/*`, `application/*+json` を含む。`*/*` はパラメーター付きでも無視）の場合は作らない。解析できない Accept は「互換なし」扱い。フロントエンドの fetch は Accept `*/*` なので作られる側（§6.4 で確認済み）。これも再現する
 
 ### 5.6 CSRF（CookieCsrfTokenRepository + CsrfTokenRequestAttributeHandler）
 
@@ -300,13 +300,13 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 | `recentEvents` の先頭（`LocalDateTime.toString()`） | 秒と小数部が 0 なら**秒を省略**、小数部は **3/6/9 桁単位** | `2026-04-25T10:00:03.120` / `2026-04-25T10:00` |
 | `ErrorResponse.timestamp`（`Instant.toString()`） | UTC、秒は常に出力、小数部は 3/6/9 桁単位、末尾 `Z` | `2026-09-26T06:00:00.123456Z` |
 
-- `now()` は**マイクロ秒に切り捨て**る（Linux の JDK の精度と PostgreSQL の TIMESTAMP の精度に合わせる）
+- `now()` は**ナノ秒精度のまま**使う。JDK 25 on Linux の `Instant.now()` / `LocalDateTime.now()` はナノ秒（9 桁）で、recentEvents や ErrorResponse.timestamp にはそのまま出る（§6.4 で確認。当初の「マイクロ秒に切り捨て」は誤りだった）。DB に保存する日時は PgJDBC と同じく**マイクロ秒に四捨五入**する（sqlx は切り捨てるため自前で丸める）
 - `util/json_time.rs` に 3 種類のフォーマッターを実装し、それぞれ単体テストで境界値（小数部 0、ちょうど 0 秒、100ms など）を確認する
 
 ### 6.2.1 リクエストの解析（Jackson の動作）
 
 - 解析できない JSON、型の違い、enum の不正な値、i32 のオーバーフロー → `400 VALIDATION_ERROR`「リクエストボディの形式が正しくありません」
-- 数値項目へのスカラー変換（`"8"` → 8、`8.0` → 8 など）は Jackson 3 の既定の動作を**差分テストで確認してから**合わせる
+- Jackson の型変換は寛容で、§6.4.3 の規則（実機で確認済み）をすべて再現する。serde の derive では再現できない（重複キーをエラーにする、数値の元の表記が失われる等）ため、本文を「キー → 生の JSON 値」の対応に読み込み（重複キーは後勝ち）、項目ごとに Jackson 互換の変換関数で取り出す
 - 未知のフィールドは無視する（Spring Boot の既定）
 - Content-Type が JSON 以外 → 現行ではグローバルハンドラーで 500 になる見込み（`HttpMediaTypeNotSupportedException` を `Exception` のハンドラーが拾うため）。Phase 1 ではこの見込みどおり 500 で実装した。差分テストで確認する
 
@@ -358,6 +358,65 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 | 12 | CSP / Permissions-Policy は付けない、HSTS は HTTPS のときだけ | |
 | 13 | ログイン時に CSRF トークンを作り直さない | |
 | 14 | 405 のときは `METHOD_NOT_ALLOWED`（ErrorCode enum には無いコード） | |
+| 15 | Jackson の寛容な型変換（数値→文字列、序数→enum、空白だけ→false など。§6.4.3） | 確認済み |
+| 16 | 未認証の GET で、ユーザーなしのセッションが作られ JSESSIONID が発行される | 確認済み |
+
+### 6.4 Java 版の観察結果（2026-09-26、Phase 3 着手時に実機で確認）
+
+Java 版を dev プロファイルで起動し、curl で応答を観察した結果。推測で実装しないよう、ここに記録した事実を正とする。
+
+#### 6.4.1 Cookie とセッション
+
+| 場面 | 応答 |
+|---|---|
+| XSRF-TOKEN Cookie を持たないリクエスト（成功・エラーを問わず全応答） | `Set-Cookie: XSRF-TOKEN=<UUID>; Path=/`（HttpOnly・Secure・SameSite なし） |
+| 未認証 GET、Accept `*/*` | 401 ＋ `Set-Cookie: JSESSIONID=<32桁の16進大文字>; Path=/; HttpOnly; SameSite=Lax`（ユーザーなしのセッション） |
+| 未認証 GET、Accept `application/json` | 401、JSESSIONID は発行しない |
+| ログイン成功 | 200 ＋ 新しい JSESSIONID（既存のセッションがあっても作り直す）。XSRF-TOKEN は作り直さない |
+| ログアウト | 204、Set-Cookie なし、Content-Type なし |
+| 認証済みの通常のリクエスト | Set-Cookie なし |
+
+#### 6.4.2 ステータスと Content-Type
+
+| 場面 | ステータス | Content-Type |
+|---|---|---|
+| 未認証（ログイン以外） | 401 UNAUTHORIZED | `application/json;charset=UTF-8` |
+| CSRF トークンなし・不一致（未認証でも） | 403 FORBIDDEN | `application/json;charset=UTF-8` |
+| USER ロールで /api/v1/users | 403 FORBIDDEN | `application/json;charset=UTF-8` |
+| MANAGER で POST /api/v1/users（メソッドレベル） | 403 FORBIDDEN | `application/json` |
+| 認証済みで未知のパス、`/users/abc`、`page=0` | 500 | `application/json` |
+| Content-Type `text/plain` の本文 | 500 | `application/json` |
+| 本文なし、JSON 以外、トップレベルが配列・文字列・null、末尾に余分な文字 | 400「リクエストボディの形式が正しくありません」 | `application/json` |
+| 未対応メソッド（`PUT /auth/me`、`GET /auth/login` など） | 405 METHOD_NOT_ALLOWED | `application/json` |
+| レート制限超過 | 429 | `application/json;charset=UTF-8` |
+| `size=0` | 200、`totalPages: 2147483647` | `application/json` |
+
+- セキュリティヘッダーは全応答に `X-Content-Type-Options: nosniff`, `X-XSS-Protection: 0`, `Cache-Control: no-cache, no-store, max-age=0, must-revalidate`, `Pragma: no-cache`, `Expires: 0`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`。HSTS・Vary は出ない
+- CSRF トークンはヘッダー `X-XSRF-TOKEN` のほか、クエリパラメーター `_csrf` でも受け付ける
+- レート制限は `POST /api/v1/auth/login` のみ。60 回までは通り 61 回目から 429、1 秒ごとに 1 回分回復、IP（X-Forwarded-For の先頭）ごとに独立。`GET /api/v1/auth/login` はハンドラーが無く 405 が先に返るため対象外
+
+#### 6.4.3 リクエスト本文の型変換（Jackson）
+
+| 項目の型 | 受け付ける値 | エラー（400「形式が正しくありません」） |
+|---|---|---|
+| Integer | 整数（int の範囲内）、小数（int の範囲内なら 0 方向に切り捨て: `2.5`→2, `-2.9`→-2, `2e0`→2）、文字列（前後の空白を除いて `Integer.parseInt`: `" 2"`, `"+3"`, Unicode の数字 `"٣"`→3）、空文字・空白だけの文字列→null、null | 範囲外（`2147483648`, `1e10`, `2147483647.9`）、`"2.5"`, `"3.0"`, `"0x10"`, `"abc"`, 真偽値、配列、オブジェクト |
+| String | 文字列、数値（**元の表記のまま**: `1e2`→`"1e2"`, `1.50`→`"1.50"`, `-0`→`"-0"`）、真偽値（`"true"`/`"false"`）、null | 配列、オブジェクト |
+| Boolean | 真偽値、整数（0→false、それ以外→true）、文字列（前後の空白を除いて `true`/`false`/`True`/`False`/`TRUE`/`FALSE`）、空文字→null、**空白だけ→false**、null | 小数、`"yes"`, `"tRuE"` |
+| enum（role） | 名前（前後の空白は無視: `" USER"`）、**整数・数字の文字列は序数**（`0`→ADMIN, `2`→USER, `" 1 "`→MANAGER）、null | 範囲外の序数、小数、空文字・空白だけ、小文字の名前、真偽値 |
+
+- 同じキーが重複したら後の値を使う。未知のキーは無視する
+- 省略した項目と明示的な `null` は同じ扱い（`processingDelayMs` はどちらも既定値 400）
+
+#### 6.4.4 バリデーションの details
+
+- 項目の並び順と、1 項目に複数の違反があるときにどの違反を返すかは、リクエストや言語によって変わった（例: ユーザー名 `" "` は NotBlank と Size の両方に違反し、Java は Size のメッセージを返した）。計画どおり Rust 版は固定順（DTO の項目順、`NotNull/NotBlank → Size → Email/Pattern → Min/Max`）にする。**この点は Java 版と一致しない既知の差異**とする
+
+#### 6.4.5 認証
+
+- 存在しないユーザー名でも、ダミーのハッシュ照合（約 0.6 秒）をしてから `INVALID_CREDENTIALS` を返す
+- 無効化されたユーザーは、パスワードが正しくても誤っていても `ACCOUNT_DISABLED`（失敗回数は増えない）
+- メソッドレベルの権限チェック（`@PreAuthorize`）は、本文の解析・バリデーション・パスパラメーターの変換の**後**に行われる。MANAGER が不正な本文で `POST /users` → 400、`DELETE /users/abc` → 500、`DELETE /users/999` → 403。Rust 版はハンドラーの本体の先頭で権限を確認する
+- 10 回失敗で 30 分ロック。ロック中はパスワードに関係なく `ACCOUNT_LOCKED`、ロックと無効化が重なればロックが優先。ロックの期限が切れた後は 1 回の失敗で再ロック（失敗回数はリセットされていないため）
 
 ---
 
@@ -379,7 +438,8 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 ### 7.2 カバレッジ
 
 - `cargo llvm-cov --fail-under-lines 100 --fail-under-regions 100`（stable）
-- 除外は `--ignore-filename-regex` で `src/main.rs` と `src/bin/` のみにする（Java が `Application` と `PasswordHasher` を除外していたのに相当）。`#[coverage(off)]` は nightly 専用なので使わない
+- 除外は `--ignore-filename-regex` で `src/main.rs`、`src/bin/`、`src/test_support/` のみにする（Java が `Application` と `PasswordHasher` を除外し、テストコードを計測しないのに相当。`src/test_support/` は単体テスト用の偽物の Repository などを置く `#[cfg(test)]` のモジュール）。`#[coverage(off)]` は nightly 専用なので使わない
+- テストコード内の `assert!(matches!(..))` は「一致しなかった側」が未到達のリージョンとして数えられるため、`assert_eq!` やエラーメッセージの比較で書く
 - **リスク**: `?` 演算子のエラー側もリージョンとして数えられるため、リージョン 100% は Java の C1 100% より手間がかかる。Repository の trait をモックできるようにして、エラー経路を注入できるようにする。どうしても到達できないリージョンが残った場合は、除外方法をユーザーに相談する
 
 ### 7.3 アーキテクチャテスト（ArchUnit の置き換え）

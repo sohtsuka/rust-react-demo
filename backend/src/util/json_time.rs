@@ -8,18 +8,29 @@
 //! | recentEvents の先頭 | `LocalDateTime.toString()` | `2026-04-25T10:00:01.120` |
 //! | ErrorResponse.timestamp | `Instant.toString()` | `2026-04-25T01:00:01.120Z` |
 
-use chrono::{DateTime, Local, NaiveDateTime, SubsecRound, Timelike, Utc};
+use chrono::{DateTime, Local, NaiveDateTime, TimeDelta, Timelike, Utc};
 use serde::Serializer;
 
-/// 現在のローカル日時 (`LocalDateTime.now()` 相当)。
-/// Linux の JDK と PostgreSQL の TIMESTAMP に合わせてマイクロ秒に切り捨てる。
+/// 現在のローカル日時 (`LocalDateTime.now()` 相当)。JDK 25 on Linux と同じくナノ秒精度。
 pub fn now_local() -> NaiveDateTime {
-    Local::now().naive_local().trunc_subsecs(6)
+    Local::now().naive_local()
 }
 
-/// 現在の UTC 日時 (`Instant.now()` 相当)。マイクロ秒に切り捨てる。
+/// 現在の UTC 日時 (`Instant.now()` 相当)。ナノ秒精度。
 pub fn now_utc() -> DateTime<Utc> {
-    Utc::now().trunc_subsecs(6)
+    Utc::now()
+}
+
+/// DB (TIMESTAMP, マイクロ秒精度) に保存する値にする。
+/// PgJDBC と同じく、マイクロ秒未満を四捨五入する (sqlx は切り捨てるため、保存前にこれを通す)。
+pub fn round_to_micros(value: NaiveDateTime) -> NaiveDateTime {
+    let sub_micros = value.nanosecond() % 1_000;
+    let truncated = value - TimeDelta::nanoseconds(i64::from(sub_micros));
+    if sub_micros >= 500 {
+        truncated + TimeDelta::microseconds(1)
+    } else {
+        truncated
+    }
 }
 
 /// Jackson の `LocalDateTime` 書式 (`DateTimeFormatter.ISO_LOCAL_DATE_TIME`)。
@@ -152,9 +163,18 @@ mod tests {
     }
 
     #[test]
-    fn now_is_truncated_to_microseconds() {
-        assert_eq!(now_local().nanosecond() % 1_000, 0);
-        assert_eq!(now_utc().nanosecond() % 1_000, 0);
+    fn now_returns_current_time() {
+        let before = Utc::now();
+        assert!(now_utc() >= before);
+        assert!(now_local() >= before.with_timezone(&Local).naive_local());
+    }
+
+    #[test]
+    fn round_to_micros_rounds_half_up_like_pgjdbc() {
+        assert_eq!(round_to_micros(dt(10, 0, 1, 123_456_499)), dt(10, 0, 1, 123_456_000));
+        assert_eq!(round_to_micros(dt(10, 0, 1, 123_456_500)), dt(10, 0, 1, 123_457_000));
+        assert_eq!(round_to_micros(dt(10, 0, 1, 999_999_999)), dt(10, 0, 2, 0));
+        assert_eq!(round_to_micros(dt(10, 0, 1, 5_000)), dt(10, 0, 1, 5_000));
     }
 
     #[test]
