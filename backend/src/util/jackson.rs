@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 use serde_json::value::RawValue;
 
+use crate::util::java_number::parse_int;
+
 /// 本文を読めなかった (`HttpMessageNotReadableException` 相当)。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("JSON の形式または型が正しくありません: {0}")]
@@ -77,7 +79,7 @@ impl JsonObject {
                 if trimmed.is_empty() {
                     return Ok(None);
                 }
-                java_parse_int(trimmed).map(Some).ok_or_else(|| invalid(&text))
+                parse_int(trimmed).map(Some).ok_or_else(|| invalid(&text))
             }
             Value::Bool(_) | Value::Structure => Err(invalid("not an integer")),
         }
@@ -159,41 +161,6 @@ fn number_to_int(text: &str) -> Option<i32> {
 /// Java の `String.trim()` (U+0020 以下の文字を前後から取り除く)。
 pub fn java_trim(text: &str) -> &str {
     text.trim_matches(|c: char| c <= '\u{20}')
-}
-
-/// Unicode の 10 進数字の各ブロックの「0」 (JDK 25 の `Character.digit(char, 10)` のうち BMP 内のもの)。
-/// `Integer.parseInt` は UTF-16 の 1 文字ずつ判定するため、BMP 外の数字は受け付けない。
-const DIGIT_ZEROS: [u32; 37] = [
-    0x0030, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6, 0x0D66, 0x0DE6,
-    0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40,
-    0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10,
-];
-
-fn java_digit(c: char) -> Option<i64> {
-    let cp = u32::from(c);
-    DIGIT_ZEROS
-        .iter()
-        .find(|&&zero| (zero..zero + 10).contains(&cp))
-        .map(|&zero| i64::from(cp - zero))
-}
-
-/// Java の `Integer.parseInt(text)` (符号 `+` / `-` の後に 1 文字以上の数字。Unicode の数字も可)。
-fn java_parse_int(text: &str) -> Option<i32> {
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, text.strip_prefix('+').unwrap_or(text)),
-    };
-    if digits.is_empty() {
-        return None;
-    }
-    let mut value: i64 = 0;
-    for c in digits.chars() {
-        value = value * 10 + java_digit(c)?;
-        if value > 1 << 31 {
-            return None;
-        }
-    }
-    i32::try_from(if negative { -value } else { value }).ok()
 }
 
 #[cfg(test)]

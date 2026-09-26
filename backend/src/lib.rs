@@ -1,6 +1,7 @@
 //! Rust 版バックエンド (spring-react-demo/backend の移植)。
 
 pub mod config;
+pub mod controller;
 pub mod db;
 pub mod exception;
 pub mod logging;
@@ -10,6 +11,7 @@ pub mod security;
 pub mod service;
 pub mod state;
 pub mod util;
+pub mod web;
 
 #[cfg(test)]
 #[allow(dead_code)] // 後続のフェーズのテストでも使う補助関数を含む
@@ -27,7 +29,7 @@ use crate::state::AppState;
 
 /// アプリケーションのルーターを組み立てる。
 pub fn build_app(state: AppState) -> Router {
-    with_layers(Router::new(), state)
+    with_layers(controller::routes(&state), state)
 }
 
 /// ルートに共通のミドルウェアを付ける。外側から順に:
@@ -37,9 +39,9 @@ pub(crate) fn with_layers(routes: Router<AppState>, state: AppState) -> Router {
         .layer(middleware::from_fn(exception::log_internal_errors))
         .layer(middleware::from_fn_with_state(
             state.clone(),
-            security::filter::security_filter,
+            web::security_filter::security_filter,
         ))
-        .layer(middleware::from_fn(util::request_logging::log_requests))
+        .layer(middleware::from_fn(web::request_logging::log_requests))
         .with_state(state)
 }
 
@@ -78,8 +80,8 @@ mod tests {
 
     use super::*;
     use crate::test_support;
-    use crate::util::json_body::DefaultLocale;
     use crate::util::locale::Locale;
+    use crate::web::json_body::DefaultLocale;
 
     #[tokio::test]
     async fn build_app_requires_authentication() {

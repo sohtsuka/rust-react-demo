@@ -1,11 +1,8 @@
-//! ユーティリティ (Java 版 util パッケージ相当)。
+//! 他のモジュールに依存しない部品 (日時・数値・JSON の読み取り・バリデーション・言語)。
 
 pub mod blocking;
-pub mod client_addr;
 pub mod jackson;
-pub mod json_body;
+pub mod java_number;
 pub mod json_time;
 pub mod locale;
-pub mod rate_limit;
-pub mod request_logging;
 pub mod validation;

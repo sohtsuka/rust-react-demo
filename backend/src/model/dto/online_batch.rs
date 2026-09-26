@@ -3,8 +3,8 @@ use serde::Serialize;
 
 use crate::model::enums::BatchJobStatus;
 use crate::util::jackson::{FromJson, JsonObject, NotReadable};
-use crate::util::json_body::ValidatedBody;
 use crate::util::json_time;
+use crate::util::validation::ValidatedBody;
 use crate::util::validation::{Validate, Violations};
 
 /// オンラインバッチの起動リクエスト (Java 版 `StartOnlineBatchRequest`)。

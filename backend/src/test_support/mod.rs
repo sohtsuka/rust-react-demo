@@ -1,5 +1,6 @@
 //! 単体テスト用の補助 (Java 版のテストコード相当のため、カバレッジ計測の対象外)。
 
+pub mod api;
 pub mod fake_batch_repository;
 pub mod fake_user_store;
 pub mod fixtures;

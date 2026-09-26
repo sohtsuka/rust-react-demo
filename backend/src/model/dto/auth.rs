@@ -1,5 +1,5 @@
 use crate::util::jackson::{FromJson, JsonObject, NotReadable};
-use crate::util::json_body::ValidatedBody;
+use crate::util::validation::ValidatedBody;
 use crate::util::validation::{Validate, Violations};
 
 /// ログインリクエスト (Java 版 `LoginRequest`)。

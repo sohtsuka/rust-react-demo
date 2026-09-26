@@ -4,8 +4,8 @@ use serde::Serialize;
 use crate::model::entity::User;
 use crate::model::enums::UserRole;
 use crate::util::jackson::{FromJson, JsonObject, NotReadable};
-use crate::util::json_body::ValidatedBody;
 use crate::util::json_time;
+use crate::util::validation::ValidatedBody;
 use crate::util::validation::rules::{PASSWORD_COMPLEXITY_REGEXP, matches_password_complexity};
 use crate::util::validation::{Validate, Violations};
 

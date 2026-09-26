@@ -5,7 +5,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use tokio::time::Instant;
 
-use crate::util::client_addr::remote_addr;
+use crate::web::client_addr::remote_addr;
 
 pub async fn log_requests(request: Request, next: Next) -> Response {
     let (request, remote) = remote_addr(request).await;

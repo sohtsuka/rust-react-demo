@@ -7,7 +7,7 @@
 pub mod email;
 pub mod rules;
 
-use crate::model::dto::error_response::ErrorDetail;
+use crate::util::jackson::FromJson;
 use crate::util::locale::Locale;
 
 /// 制約の種類。既定メッセージの差し込みに使う値を持つ。
@@ -137,10 +137,10 @@ impl Violations {
         }
     }
 
-    /// エラーレスポンスの `details` にする。Java 版 `GlobalExceptionHandler` と同様に、
+    /// エラーレスポンスの `details` にする内容。Java 版 `GlobalExceptionHandler` と同様に、
     /// 項目ごとに最初の 1 件だけを出す (項目の順序は最初に違反が見つかった順)。
-    pub fn into_details(self, locale: Locale) -> Vec<ErrorDetail> {
-        let mut details: Vec<ErrorDetail> = Vec::new();
+    pub fn into_details(self, locale: Locale) -> Vec<FieldError> {
+        let mut details: Vec<FieldError> = Vec::new();
         for violation in self.0 {
             if details.iter().any(|d| d.field == violation.field) {
                 continue;
@@ -148,7 +148,7 @@ impl Violations {
             let message = violation
                 .message
                 .map_or_else(|| violation.constraint.default_message(locale), str::to_owned);
-            details.push(ErrorDetail {
+            details.push(FieldError {
                 field: violation.field.to_owned(),
                 message,
             });
@@ -157,9 +157,25 @@ impl Violations {
     }
 }
 
+/// 項目ごとのエラー (エラーレスポンスの details の 1 件)。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldError {
+    pub field: String,
+    pub message: String,
+}
+
 /// リクエスト DTO のバリデーション。
 pub trait Validate {
     fn validate(&self, violations: &mut Violations);
+}
+
+/// バリデーションを通ったリクエスト本文。`Raw` (全項目が Option の DTO) を検証してから変換する
+/// (Spring MVC の `@Valid @RequestBody`)。
+pub trait ValidatedBody: Sized {
+    type Raw: FromJson + Validate;
+
+    /// 検証済みの値から作る。必須項目は検証で null でないことが保証されている。
+    fn from_valid(raw: Self::Raw) -> Self;
 }
 
 #[cfg(test)]

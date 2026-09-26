@@ -3,17 +3,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::FromRef;
 use sqlx::PgPool;
 
 use crate::config::AppConfig;
 use crate::repository::{OnlineBatchJobRepository, PgOnlineBatchJobRepository, PgUserStore, UserStore};
 use crate::security::auth::AuthManager;
 use crate::security::password::PasswordEncoder;
+use crate::security::rate_limit::LoginRateLimiter;
 use crate::security::session::SessionStore;
 use crate::service::{OnlineBatchService, OnlineBatchServiceImpl, UserService, UserServiceImpl};
-use crate::util::json_body::DefaultLocale;
-use crate::util::rate_limit::LoginRateLimiter;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -62,11 +60,5 @@ impl AppState {
             user_service,
             batch_service: Arc::new(OnlineBatchServiceImpl::new(batch_repository)),
         }
-    }
-}
-
-impl FromRef<AppState> for DefaultLocale {
-    fn from_ref(state: &AppState) -> Self {
-        Self(state.config.default_locale)
     }
 }

@@ -1,4 +1,5 @@
-//! ログイン API のレート制限 (Java 版 `RateLimitInterceptor` + Bucket4j 相当)。
+//! ログイン API のレート制限の判定 (Java 版 `RateLimitInterceptor` の Bucket4j 部分)。
+//! ミドルウェアは `web::rate_limit`。
 //!
 //! IP アドレスごとに 1 分あたり 60 リクエスト。60 回分まで連続で受け付け、1 秒に 1 回分ずつ回復する
 //! (Bucket4j の greedy refill と同じ)。IP は X-Forwarded-For の先頭要素を無条件に信用する (Java 版と同じ)。
@@ -7,19 +8,11 @@
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
 
-use axum::extract::{Request, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::middleware::Next;
-use axum::response::Response;
+use axum::http::HeaderMap;
 use governor::clock::{Clock, DefaultClock};
 use governor::middleware::NoOpMiddleware;
 use governor::state::keyed::DefaultKeyedStateStore;
 use governor::{Quota, RateLimiter};
-
-use crate::exception::{ErrorCode, json_error_with_charset};
-use crate::model::dto::error_response::ErrorResponse;
-use crate::state::AppState;
-use crate::util::client_addr::remote_addr;
 
 #[allow(clippy::expect_used)] // コンパイル時に評価される定数
 const MAX_REQUESTS_PER_MINUTE: NonZeroU32 = NonZeroU32::new(60).expect("60 は 0 でない");
@@ -63,21 +56,6 @@ pub fn client_ip(headers: &HeaderMap, remote: Option<SocketAddr>) -> String {
         Some(value) => value.split(',').next().unwrap_or_default().trim().to_owned(),
         None => remote.map(|addr| addr.ip().to_string()).unwrap_or_default(),
     }
-}
-
-/// レート制限のミドルウェア。ログインのルートにだけ付ける。
-pub async fn rate_limit(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    let (request, remote) = remote_addr(request).await;
-    if state.rate_limiter.try_acquire(&client_ip(request.headers(), remote)) {
-        return next.run(request).await;
-    }
-    json_error_with_charset(
-        StatusCode::TOO_MANY_REQUESTS,
-        &ErrorResponse::of(
-            ErrorCode::RateLimitExceeded.code(),
-            ErrorCode::RateLimitExceeded.message(),
-        ),
-    )
 }
 
 #[cfg(test)]
@@ -127,43 +105,5 @@ mod tests {
         assert_eq!(client_ip(&headers, Some(remote)), "192.168.1.100");
         headers.insert("X-Forwarded-For", HeaderValue::from_static(" , 203.0.113.9"));
         assert_eq!(client_ip(&headers, Some(remote)), "");
-    }
-
-    #[tokio::test]
-    async fn middleware_returns_429_after_limit() {
-        use axum::Router;
-        use axum::body::{Body, to_bytes};
-        use axum::extract::connect_info::MockConnectInfo;
-        use axum::http::{Request, header};
-        use axum::routing::post;
-        use tower::ServiceExt;
-
-        let state = crate::test_support::lazy_state();
-        let app = Router::new()
-            .route("/api/v1/auth/login", post(|| async { "ok" }))
-            .route_layer(axum::middleware::from_fn_with_state(state.clone(), rate_limit))
-            .with_state(state)
-            .layer(MockConnectInfo(SocketAddr::from(([10, 0, 0, 9], 1234))));
-        let send = |app: Router| async move {
-            app.oneshot(Request::post("/api/v1/auth/login").body(Body::empty()).unwrap())
-                .await
-                .unwrap()
-        };
-        for _ in 0..60 {
-            assert_eq!(send(app.clone()).await.status(), StatusCode::OK);
-        }
-        let limited = send(app).await;
-        assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(
-            limited.headers()[header::CONTENT_TYPE],
-            "application/json;charset=UTF-8"
-        );
-        let body: serde_json::Value =
-            serde_json::from_slice(&to_bytes(limited.into_body(), usize::MAX).await.unwrap()).unwrap();
-        assert_eq!(body["code"], "RATE_LIMIT_EXCEEDED");
-        assert_eq!(
-            body["message"],
-            "リクエストが多すぎます。しばらく待ってから再試行してください"
-        );
     }
 }

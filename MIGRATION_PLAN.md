@@ -3,7 +3,7 @@
 `spring-react-demo/backend`（Java 25 / Spring Boot 4 / MyBatis）を Rust で書き直し、`rust-react-demo/` に React フロントエンドと合わせた独立リポジトリとして構成するための計画。
 
 - 作成日: 2026-09-26
-- 進捗: Phase 0〜4 完了（2026-09-26）
+- 進捗: Phase 0〜5 完了（2026-09-26）
 - 移行元: `spring-react-demo/`（backend 約 2,000 行、テスト 16 クラス）
 - 移行先: `rust-react-demo/`
 
@@ -362,6 +362,13 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 | 15 | Jackson の寛容な型変換（数値→文字列、序数→enum、空白だけ→false など。§6.4.3） | 確認済み |
 | 16 | 未認証の GET で、ユーザーなしのセッションが作られ JSESSIONID が発行される | 確認済み |
 
+**再現しない差異（ユーザー確認済み）**
+
+| # | Java 版 | Rust 版 | 理由 |
+|---|---|---|---|
+| D1 | JSON 本文のサイズ上限なし（Tomcat） | axum の既定の 2 MB を超えると 400 | DoS 耐性のため（2026-09-26 ユーザー確認） |
+| D2 | バリデーションの details の並び順・1 項目に複数違反があるときの選択が不定 | 固定順（§6.4.4） | 計画時に決定 |
+
 ### 6.4 Java 版の観察結果（2026-09-26、Phase 3 着手時に実機で確認）
 
 Java 版を dev プロファイルで起動し、curl で応答を観察した結果。推測で実装しないよう、ここに記録した事実を正とする。
@@ -412,6 +419,14 @@ Java 版を dev プロファイルで起動し、curl で応答を観察した�
 
 - 項目の並び順と、1 項目に複数の違反があるときにどの違反を返すかは、リクエストや言語によって変わった（例: ユーザー名 `" "` は NotBlank と Size の両方に違反し、Java は Size のメッセージを返した）。計画どおり Rust 版は固定順（DTO の項目順、`NotNull/NotBlank → Size → Email/Pattern → Min/Max`）にする。**この点は Java 版と一致しない既知の差異**とする
 
+#### 6.4.6 クエリ・パスパラメーターと HTTP メソッド（Phase 5 着手時に確認）
+
+- `page` / `size`（int）と `{id}`（long）は Spring の `NumberUtils.parseNumber` で変換される: 空白は**どこにあっても**取り除く（`" 1 2"` → 12）、`0x` / `#` で始まれば 16 進（`-0x1` → -1）、それ以外は 10 進（`010` → 10、`+1` → 1、Unicode の数字・全角数字も可）。小数・範囲外・解析できない値は 500
+- クエリの値が空（`page=`）なら既定値。同じ名前が複数あれば最初の値
+- 405 には `Allow` ヘッダーを付けない（Content-Type は `application/json`）
+- 認証済みの OPTIONS は 200・本文なし・`Allow` 付き（`/users`: `POST,GET,HEAD,OPTIONS`、`/users/{id}`: `GET,HEAD,DELETE,PUT,OPTIONS`、`/online-batch-jobs`: `GET,HEAD,POST,OPTIONS`、`/online-batch-jobs/{id}` と `/auth/me`: `GET,HEAD,OPTIONS`、`/auth/login` と `/auth/logout`: `POST,OPTIONS`）。`/auth/login` は未認証でも 200。未知のパスへの OPTIONS は 500
+- 末尾に `/` を付けたパス（`/auth/me/`）は未知のパス扱いで 500
+
 #### 6.4.5 認証
 
 - 存在しないユーザー名でも、ダミーのハッシュ照合（約 0.6 秒）をしてから `INVALID_CREDENTIALS` を返す
@@ -445,12 +460,16 @@ Java 版を dev プロファイルで起動し、curl で応答を観察した�
 
 ### 7.3 アーキテクチャテスト（ArchUnit の置き換え）
 
-`syn` で `src/**/*.rs` を解析し、`use crate::…` とパスの参照からモジュール間の依存グラフを作って検査する。
+`tests/architecture.rs`。`syn` で `src/**/*.rs` を解析し（`#[cfg(test)]` の要素と `src/test_support/`、クレートのルート `lib.rs` は除く）、`crate::<モジュール>` への参照から最上位モジュール間の依存グラフを作って検査する（Phase 5 で実装）。
 
-- Rule 1: レイヤー間のアクセス行列（Controller ← app のみ、Service ← Controller/Security/app、Repository ← Service/Security/app、Model ← すべて）。※ Java の `config` は Rust の `app.rs` / `config.rs` / `db.rs` に相当する
+モジュールと Java 版のレイヤーの対応: `controller` → Controller、`service` → Service、`repository` → Repository、`model` → Model、`security` → Security、`exception` → Exception、`util` / `web` → Util、`config` / `db` / `logging` / `state` → Config。
+
+- Rule 1: レイヤー間のアクセス行列（Controller は誰からも参照されない（ルートの組み立てのみ）、Service ← Controller/Security/Config、Repository ← Service/Security/Config、Model ← Controller/Service/Repository/Security/Exception/Util/Config）
 - Rule 2: `controller` は `repository` に依存しない
 - Rule 3: `controller` は `model::entity` に依存しない
-- Rule 7: トップレベルのモジュール間に循環依存がない
+- Rule 7: 最上位モジュール間に循環依存がない
+
+Rule 7 を満たすため、Phase 5 でモジュールを整理した: `util` は他のモジュールに依存しない部品（日時・数値・JSON の読み取り・バリデーション）だけにし、ミドルウェアと抽出器（リクエスト本文、セキュリティのフィルター、レート制限・ログのミドルウェア）は新設の `web` に、レートリミッター本体は `security` に移した。検査が違反を検出できることは、違反する参照を一時的に入れて確認済み。
 
 ### 7.4 E2E と差分テスト → §8.3
 

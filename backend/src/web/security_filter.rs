@@ -79,7 +79,13 @@ pub async fn security_filter(State(state): State<AppState>, mut request: Request
 
     let response_headers = response.headers_mut();
     if let Some(token) = new_csrf_token {
+        // Java 版と同じく XSRF-TOKEN を先頭にする (ハンドラーが付けた JSESSIONID はその後)
+        let from_handler: Vec<_> = response_headers.get_all(header::SET_COOKIE).iter().cloned().collect();
+        response_headers.remove(header::SET_COOKIE);
         response_headers.append(header::SET_COOKIE, csrf::token_cookie(&token));
+        for cookie in from_handler {
+            response_headers.append(header::SET_COOKIE, cookie);
+        }
     }
     if let Some(id) = new_session_id {
         response_headers.append(

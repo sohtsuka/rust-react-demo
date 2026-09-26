@@ -5,20 +5,20 @@ use axum::extract::{FromRef, FromRequest, Request};
 use axum::http::{HeaderMap, header};
 
 use crate::exception::AppError;
+use crate::model::dto::error_response::ErrorDetail;
+use crate::state::AppState;
 use crate::util::jackson::{FromJson, JsonObject};
 use crate::util::locale::Locale;
-use crate::util::validation::{Validate, Violations};
+use crate::util::validation::{Validate, ValidatedBody, Violations};
 
 /// Accept-Language が無い / 日英以外のときに使う言語。アプリ状態から取り出す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DefaultLocale(pub Locale);
 
-/// バリデーションを通ったリクエスト本文。`Raw` (全項目が Option の DTO) を検証してから変換する。
-pub trait ValidatedBody: Sized {
-    type Raw: FromJson + Validate;
-
-    /// 検証済みの値から作る。必須項目は検証で null でないことが保証されている。
-    fn from_valid(raw: Self::Raw) -> Self;
+impl FromRef<AppState> for DefaultLocale {
+    fn from_ref(state: &AppState) -> Self {
+        Self(state.config.default_locale)
+    }
 }
 
 /// `@RequestBody`。JSON として読めなければ 400 (`HttpMessageNotReadableException` 相当)。
@@ -84,7 +84,15 @@ where
             return Ok(Self(T::from_valid(raw)));
         }
         let locale = Locale::from_accept_language(accept_language.as_deref(), DefaultLocale::from_ref(state).0);
-        Err(AppError::Validation(violations.into_details(locale)))
+        let details = violations
+            .into_details(locale)
+            .into_iter()
+            .map(|e| ErrorDetail {
+                field: e.field,
+                message: e.message,
+            })
+            .collect();
+        Err(AppError::Validation(details))
     }
 }
 

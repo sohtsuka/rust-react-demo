@@ -54,6 +54,7 @@ dependencies = [
  "sqlx",
  "stringprep",
  "subtle",
+ "syn 3.0.6",
  "sys-locale",
  "testcontainers-modules",
  "thiserror",
