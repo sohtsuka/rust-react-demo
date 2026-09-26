@@ -518,7 +518,7 @@ Rule 7 を満たすため、Phase 5 でモジュールを整理した: `util` �
 
 - 差分テスト `backend/tests/compat.rs`: 150 ステップ（未認証・ADMIN・MANAGER・USER、型変換、バリデーション、405/OPTIONS/未知のパス、バッチ、無効化・ロック、レート制限）で **差異 0 件**。初回の差異 3 件は、Phase 3 の観察の誤読（Boolean の空白だけの文字列は null）の修正と、既知の差異 D3（Allow の並び順）で解消した
 - 実行方法: Java 版（8080）と Rust 版（`APP_PROFILE=dev SERVER_PORT=8081 DB_URL=...`）をそれぞれ**新しい DB** で起動し、`COMPAT_JAVA_URL=http://localhost:8080 COMPAT_RUST_URL=http://localhost:8081 cargo test --test compat -- --nocapture`
-- フロントエンド（無改修）: lint 成功、Vitest 165 件成功、Playwright E2E は **chromium で 17 件すべて成功**。firefox / webkit はこのマシンにブラウザ用のシステムライブラリが無く起動できなかった（`pnpm exec playwright install-deps` に sudo が必要。Rust 版とは無関係の環境の問題）
+- フロントエンド（無改修）: lint 成功、Vitest 165 件成功、Playwright E2E は **chromium / firefox / webkit の 51 件すべて成功**（当初は firefox / webkit を未実行と記録していたが、原因はシステムライブラリの不足ではなく、Nix の開発シェルでの依存確認の誤検知だった。webapp-spec.md §10 の注記を参照）
 - SIGTERM でバッチが「ジョブが中断されました」になってから終了することを実サーバーで確認（Phase 5）
 
 ### Phase 7: ドキュメント・仕上げ
@@ -532,7 +532,7 @@ Rule 7 を満たすため、Phase 5 でモジュールを整理した: `util` �
 
 ## 10. 受け入れ基準
 
-- [x] `frontend/` を無改修のまま、Vitest と Playwright が Rust 版に対して通る（chromium で確認。firefox / webkit は環境の制約で未実行）
+- [x] `frontend/` を無改修のまま、Vitest と Playwright が Rust 版に対して通る（chromium / firefox / webkit で確認）
 - [x] 差分テストで、承認済みの差異以外に違いがない
 - [x] dev プロファイルで `admin` / `manager` / `user1`（パスワード `Password1!`）でログインできる（既存のハッシュをそのまま使う）
 - [ ] CI（fmt / clippy -D warnings / test / 行・リージョン 100% / cargo deny / cargo audit）がすべて通る

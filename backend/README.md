@@ -29,7 +29,7 @@ podman-compose up -d
 
 # 2. バックエンド (dev プロファイル: マイグレーション + 開発用データを自動で適用)
 cd backend
-APP_PROFILE=dev cargo run
+APP_PROFILE=dev cargo run --bin app
 ```
 
 `http://localhost:8080` で待ち受ける。開発用ユーザーは `admin` / `manager` / `user1` (パスワードはすべて `Password1!`)。
@@ -99,7 +99,7 @@ cargo audit
 Java 版 (8080) と Rust 版 (8081) を、それぞれ**新しい DB** (開発用データのみ) で起動してから実行する。
 
 ```bash
-APP_PROFILE=dev SERVER_PORT=8081 DB_URL=postgres://localhost:5435/appdb cargo run &
+APP_PROFILE=dev SERVER_PORT=8081 DB_URL=postgres://localhost:5435/appdb cargo run --bin app &
 COMPAT_JAVA_URL=http://localhost:8080 COMPAT_RUST_URL=http://localhost:8081 \
   cargo test --test compat -- --nocapture
 ```

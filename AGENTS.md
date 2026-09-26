@@ -8,7 +8,7 @@ This repository contains a Rust (axum + sqlx) API in `backend/` and a Vite React
 
 - `nix develop`: enter the dev shell (Rust toolchain from `backend/rust-toolchain.toml`, cargo-llvm-cov, cargo-deny, cargo-audit, Node 24, pnpm 10, PostgreSQL client).
 - `podman-compose up -d` or `docker compose up -d`: start the local PostgreSQL service from the repository root.
-- `cd backend && APP_PROFILE=dev cargo run`: run the API on `localhost:8080`.
+- `cd backend && APP_PROFILE=dev cargo run --bin app`: run the API on `localhost:8080`.
 - `cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo cov && cargo deny check && cargo audit`: run backend CI.
 - `cd backend && ./scripts/sqlx-prepare.sh`: regenerate `.sqlx/` after changing SQL.
 - `cd frontend && pnpm install --frozen-lockfile`, `pnpm dev`, `pnpm build`, `pnpm lint && pnpm test`, `pnpm e2e`: frontend as before.

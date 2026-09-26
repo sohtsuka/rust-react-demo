@@ -586,7 +586,7 @@ podman-compose up -d   # または docker compose up -d
 
 # 2. バックエンド起動 (マイグレーション + 初期データ投入が自動実行)
 cd backend
-APP_PROFILE=dev cargo run
+APP_PROFILE=dev cargo run --bin app
 
 # 3. フロントエンド起動
 cd ../frontend
@@ -740,6 +740,8 @@ pnpm exec playwright install
 ```
 
 開発用ユーザーで `sudo` できない場合は、 `pnpm exec playwright install-deps --dry-run` を実行し、出力されるインストールコマンドを `sudo` できるユーザーで実行する。
+
+Nix の開発シェル (`nix develop`) の中で `pnpm exec playwright install` を実行すると、ライブラリがインストール済みでも「Host system is missing dependencies to run browsers.」という警告が出る。Playwright は依存の確認に `PATH` 上の `ldd` を使うが、開発シェルでは Nix の glibc の `ldd` が先に見つかり、これは `/usr/lib` などホストのライブラリを探さないためである。警告だけでブラウザのダウンロードは完了し、ブラウザの起動 (ホストの動的リンカーを使う) やテストの実行には影響しない。警告を出さずに確認したい場合は `PATH=/usr/bin:$PATH pnpm exec playwright install` とする。
 
 ## Appendix A: テンプレート API エンドポイント一覧
 
