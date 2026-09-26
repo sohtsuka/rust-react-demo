@@ -171,9 +171,10 @@ mod tests {
 
     #[test]
     fn create_request_reads_and_converts() {
-        let object =
-            JsonObject::parse(br#"{"username":"alice","email":"a@example.com","password":"Password1!","role":0}"#)
-                .unwrap();
+        let object = JsonObject::parse(
+            br#"{"username":"alice","email":"a@example.com","password":"Password1!","role":"ADMIN"}"#,
+        )
+        .unwrap();
         let raw = CreateUserRequestRaw::from_json(&object).unwrap();
         assert!(details(&raw).is_empty());
         assert_eq!(

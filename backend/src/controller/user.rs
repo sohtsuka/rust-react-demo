@@ -194,7 +194,7 @@ mod tests {
                 Method::PUT,
                 "/api/v1/users/3",
                 Some(&cookie),
-                Some(r#"{"role":1,"enabled":"false"}"#),
+                Some(r#"{"role":"MANAGER","enabled":"false"}"#),
             )
             .await;
         assert_eq!(response.status, 200);

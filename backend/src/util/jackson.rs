@@ -26,9 +26,9 @@ pub trait FromJson: Sized {
     fn from_json(object: &JsonObject) -> Result<Self, NotReadable>;
 }
 
-/// 名前と序数で Jackson の enum 変換を行える列挙型。
+/// 名前で Jackson の enum 変換を行える列挙型。
 pub trait JacksonEnum: Sized + Copy + 'static {
-    /// 宣言順 (序数の順) の全要素
+    /// 宣言順の全要素
     const VARIANTS: &'static [Self];
     fn name(self) -> &'static str;
 }
@@ -117,24 +117,23 @@ impl JsonObject {
         }
     }
 
-    /// enum 項目。名前 (前後の空白は無視) のほか、整数・数字の文字列を序数として受け付ける。
+    /// enum 項目。名前 (前後の空白は無視) だけを受け付ける。
+    ///
+    /// Jackson は既定では序数 (`0` や `"2"`) も enum として受け付けるが、role のような権限に関わる
+    /// 項目で契約外の値が通ってしまうため、Java 版も `EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS` で
+    /// 拒否する設定にした。こちらも同じく序数は受け付けない。
     pub fn enumeration<E: JacksonEnum>(&self, name: &str) -> Result<Option<E>, NotReadable> {
         let invalid = || NotReadable(format!("{name}: not one of the enum values"));
-        let by_ordinal = |text: &str| text.parse::<usize>().ok().and_then(|i| E::VARIANTS.get(i).copied());
         match self.value(name) {
             Value::Null => Ok(None),
-            Value::Number(text) if is_integer_literal(text) => by_ordinal(text).map(Some).ok_or_else(invalid),
             Value::String(text) => {
                 let trimmed = java_trim(&text);
-                let by_name = E::VARIANTS.iter().copied().find(|v| v.name() == trimmed);
-                let ordinal = || {
-                    trimmed
-                        .bytes()
-                        .all(|b| b.is_ascii_digit())
-                        .then(|| by_ordinal(trimmed))
-                        .flatten()
-                };
-                by_name.or_else(ordinal).map(Some).ok_or_else(invalid)
+                E::VARIANTS
+                    .iter()
+                    .copied()
+                    .find(|v| v.name() == trimmed)
+                    .map(Some)
+                    .ok_or_else(invalid)
             }
             Value::Number(_) | Value::Bool(_) | Value::Structure => Err(invalid()),
         }
@@ -297,16 +296,18 @@ mod tests {
             (r#""ADMIN""#, Some(UserRole::Admin)),
             (r#"" USER""#, Some(UserRole::User)),
             (r#""USER ""#, Some(UserRole::User)),
-            ("0", Some(UserRole::Admin)),
-            ("2", Some(UserRole::User)),
-            (r#""2""#, Some(UserRole::User)),
-            (r#"" 1 ""#, Some(UserRole::Manager)),
             ("null", None),
         ];
         for (value, expected) in cases {
             assert_eq!(role(value), Ok(expected), "{value}");
         }
+        // 序数 (整数・数字の文字列) は名前ではないため拒否する
         for value in [
+            "0",
+            "2",
+            r#""0""#,
+            r#""2""#,
+            r#"" 1 ""#,
             "3",
             "-1",
             "1.0",
