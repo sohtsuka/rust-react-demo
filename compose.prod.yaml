@@ -1,0 +1,79 @@
+# 本番構成の動作確認用スタック。
+#
+#   nginx (TLS 終端, SPA を dist で配信, /api を backend へプロキシ)
+#     → backend (本番プロファイル: Secure Cookie, APP_PEPPER 必須)
+#       → postgres
+#
+# 本番プロファイルをそのまま動かすため、Secure Cookie が成立するよう nginx で HTTPS を終端する
+# (検査用の自己署名証明書をイメージ内で生成している。本番では正規の証明書に差し替える)。
+#
+# Java 版 (spring-react-demo) と同時に起動できるよう、ホスト側のポートをずらしている。
+#
+#   起動: podman-compose -f compose.prod.yaml up -d --build
+#   確認: https://localhost:9443/  (自己署名なので警告が出る)
+#   停止: podman-compose -f compose.prod.yaml down -v
+#
+# 【検査用の上書き】本番と異なる点は次の 2 つだけ。
+#   - APPLY_TESTDATA=true でログイン可能な初期ユーザーを作る
+#     (admin / manager / user1、パスワードはすべて Password1!)
+#   - APP_PEPPER に testdata のハッシュと対応する dev の pepper を置いている
+# 本番ではどちらも必ず変更すること。
+
+name: prod-check-rust
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18.3
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppassword
+    # 本番同様、DB はホストに公開しない
+    volumes:
+      - prod_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      DB_URL: postgres://postgres:5432/appdb
+      DB_USERNAME: appuser
+      DB_PASSWORD: apppassword
+      # 本番で必須。【検査用】testdata のハッシュは dev の pepper で作られているため、
+      # ログインを成立させるには同じ値を使う必要がある。本番では必ず別の値にする
+      APP_PEPPER: dev-pepper-change-in-production
+      # nginx が 1 段だけ前にいるので、X-Forwarded-For は右から 1 番目を信用する
+      TRUSTED_PROXY_COUNT: "1"
+      # 【検査用】ログイン可能な初期ユーザーを作るため testdata を適用する
+      APPLY_TESTDATA: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # 認証が要るパスなので 401 が返るが、応答があれば起動は済んでいる
+      # (-f を付けないので curl は HTTP ステータスに関係なく成功する)
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8080/api/v1/auth/me"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  nginx:
+    build:
+      context: ./frontend
+    environment:
+      # HTTP → HTTPS リダイレクトの行き先ポート。本番 (443 公開) では 443 にする
+      HTTPS_PORT: "9443"
+    ports:
+      - "9081:80"
+      - "9443:443"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  prod_postgres_data:
