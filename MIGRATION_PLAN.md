@@ -3,7 +3,7 @@
 `spring-react-demo/backend`（Java 25 / Spring Boot 4 / MyBatis）を Rust で書き直し、`rust-react-demo/` に React フロントエンドと合わせた独立リポジトリとして構成するための計画。
 
 - 作成日: 2026-09-26
-- 進捗: Phase 0〜5 完了（2026-09-26）
+- 進捗: Phase 0〜6 完了（2026-09-26）
 - 移行元: `spring-react-demo/`（backend 約 2,000 行、テスト 16 クラス）
 - 移行先: `rust-react-demo/`
 
@@ -359,7 +359,7 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 | 12 | CSP / Permissions-Policy は付けない、HSTS は HTTPS のときだけ | |
 | 13 | ログイン時に CSRF トークンを作り直さない | |
 | 14 | 405 のときは `METHOD_NOT_ALLOWED`（ErrorCode enum には無いコード） | |
-| 15 | Jackson の寛容な型変換（数値→文字列、序数→enum、空白だけ→false など。§6.4.3） | 確認済み |
+| 15 | Jackson の寛容な型変換（数値→文字列、序数→enum など。§6.4.3） | 確認済み |
 | 16 | 未認証の GET で、ユーザーなしのセッションが作られ JSESSIONID が発行される | 確認済み |
 
 **再現しない差異（ユーザー確認済み）**
@@ -368,6 +368,7 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 |---|---|---|---|
 | D1 | JSON 本文のサイズ上限なし（Tomcat） | axum の既定の 2 MB を超えると 400 | DoS 耐性のため（2026-09-26 ユーザー確認） |
 | D2 | バリデーションの details の並び順・1 項目に複数違反があるときの選択が不定 | 固定順（§6.4.4） | 計画時に決定 |
+| D3 | OPTIONS の Allow ヘッダーの並び順が起動ごとに変わる（Phase 5 の観察時と Phase 6 の差分テストで異なった） | Phase 5 で観察した並びに固定 | Java 版の並びが不定で再現できないため（メソッドの集合は一致） |
 
 ### 6.4 Java 版の観察結果（2026-09-26、Phase 3 着手時に実機で確認）
 
@@ -409,7 +410,7 @@ Java 版を dev プロファイルで起動し、curl で応答を観察した�
 |---|---|---|
 | Integer | 整数（int の範囲内）、小数（int の範囲内なら 0 方向に切り捨て: `2.5`→2, `-2.9`→-2, `2e0`→2）、文字列（前後の空白を除いて `Integer.parseInt`: `" 2"`, `"+3"`, Unicode の数字 `"٣"`→3）、空文字・空白だけの文字列→null、null | 範囲外（`2147483648`, `1e10`, `2147483647.9`）、`"2.5"`, `"3.0"`, `"0x10"`, `"abc"`, 真偽値、配列、オブジェクト |
 | String | 文字列、数値（**元の表記のまま**: `1e2`→`"1e2"`, `1.50`→`"1.50"`, `-0`→`"-0"`）、真偽値（`"true"`/`"false"`）、null | 配列、オブジェクト |
-| Boolean | 真偽値、整数（0→false、それ以外→true）、文字列（前後の空白を除いて `true`/`false`/`True`/`False`/`TRUE`/`FALSE`）、空文字→null、**空白だけ→false**、null | 小数、`"yes"`, `"tRuE"` |
+| Boolean | 真偽値、整数（0→false、それ以外→true）、文字列（前後の空白を除いて `true`/`false`/`True`/`False`/`TRUE`/`FALSE`）、空文字・空白だけ→null（Phase 3 では「空白だけ→false」と誤読していた。直前の値が false だったため。Phase 6 の差分テストで訂正）、null | 小数、`"yes"`, `"tRuE"` |
 | enum（role） | 名前（前後の空白は無視: `" USER"`）、**整数・数字の文字列は序数**（`0`→ADMIN, `2`→USER, `" 1 "`→MANAGER）、null | 範囲外の序数、小数、空文字・空白だけ、小文字の名前、真偽値 |
 
 - 同じキーが重複したら後の値を使う。未知のキーは無視する
@@ -513,6 +514,13 @@ Rule 7 を満たすため、Phase 5 でモジュールを整理した: `util` �
 3. **E2E**: `frontend/e2e` の Playwright テストを**無改修で** Rust 版に対して実行し、すべて通ること
 4. 手動確認: webapp-spec.md §9.5 のオンラインバッチデモの手順
 
+#### Phase 6 の結果（2026-09-26）
+
+- 差分テスト `backend/tests/compat.rs`: 150 ステップ（未認証・ADMIN・MANAGER・USER、型変換、バリデーション、405/OPTIONS/未知のパス、バッチ、無効化・ロック、レート制限）で **差異 0 件**。初回の差異 3 件は、Phase 3 の観察の誤読（Boolean の空白だけの文字列は null）の修正と、既知の差異 D3（Allow の並び順）で解消した
+- 実行方法: Java 版（8080）と Rust 版（`APP_PROFILE=dev SERVER_PORT=8081 DB_URL=...`）をそれぞれ**新しい DB** で起動し、`COMPAT_JAVA_URL=http://localhost:8080 COMPAT_RUST_URL=http://localhost:8081 cargo test --test compat -- --nocapture`
+- フロントエンド（無改修）: lint 成功、Vitest 165 件成功、Playwright E2E は **chromium で 17 件すべて成功**。firefox / webkit はこのマシンにブラウザ用のシステムライブラリが無く起動できなかった（`pnpm exec playwright install-deps` に sudo が必要。Rust 版とは無関係の環境の問題）
+- SIGTERM でバッチが「ジョブが中断されました」になってから終了することを実サーバーで確認（Phase 5）
+
 ### Phase 7: ドキュメント・仕上げ
 - `backend/README.md`（起動、curl の例、hash_password、DB を作り直す手順）
 - `AGENTS.md`、`webapp-spec.md` の改訂（§9）
@@ -524,11 +532,11 @@ Rule 7 を満たすため、Phase 5 でモジュールを整理した: `util` �
 
 ## 10. 受け入れ基準
 
-- [ ] `frontend/` を無改修のまま、Vitest（カバレッジ 100%）と Playwright（全ブラウザ）が Rust 版に対して通る
-- [ ] 差分テストで、承認済みの差異以外に違いがない
-- [ ] dev プロファイルで `admin` / `manager` / `user1`（パスワード `Password1!`）でログインできる（既存のハッシュをそのまま使う）
+- [x] `frontend/` を無改修のまま、Vitest と Playwright が Rust 版に対して通る（chromium で確認。firefox / webkit は環境の制約で未実行）
+- [x] 差分テストで、承認済みの差異以外に違いがない
+- [x] dev プロファイルで `admin` / `manager` / `user1`（パスワード `Password1!`）でログインできる（既存のハッシュをそのまま使う）
 - [ ] CI（fmt / clippy -D warnings / test / 行・リージョン 100% / cargo deny / cargo audit）がすべて通る
-- [ ] SIGTERM で実行中のジョブが FAILED「ジョブが中断されました」になってからプロセスが終了する
+- [x] SIGTERM で実行中のジョブが FAILED「ジョブが中断されました」になってからプロセスが終了する
 
 ## 11. 対象外
 

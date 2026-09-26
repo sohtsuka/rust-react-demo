@@ -106,10 +106,10 @@ impl JsonObject {
             Value::Number(text) if is_integer_literal(text) => {
                 Ok(Some(text.trim_start_matches('-').bytes().any(|b| b != b'0')))
             }
-            Value::String(text) if text.is_empty() => Ok(None),
             Value::String(text) => match java_trim(&text) {
-                // 空白だけの文字列は (null ではなく) false になる
-                "" | "false" | "False" | "FALSE" => Ok(Some(false)),
+                // 空白だけの文字列も空文字と同じく null (差分テストで確認)
+                "" => Ok(None),
+                "false" | "False" | "FALSE" => Ok(Some(false)),
                 "true" | "True" | "TRUE" => Ok(Some(true)),
                 _ => Err(invalid()),
             },
@@ -280,7 +280,7 @@ mod tests {
             (r#""False""#, Some(false)),
             (r#""FALSE""#, Some(false)),
             (r#""""#, None),
-            (r#""   ""#, Some(false)),
+            (r#""   ""#, None),
             ("null", None),
         ];
         for (value, expected) in cases {

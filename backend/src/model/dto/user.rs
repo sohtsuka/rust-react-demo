@@ -228,7 +228,7 @@ mod tests {
         let object = JsonObject::parse(br#"{"username":"ab","email":"x","role":"MANAGER","enabled":"   "}"#).unwrap();
         let raw = UpdateUserRequest::from_json(&object).unwrap();
         assert_eq!(raw.role, Some(UserRole::Manager));
-        assert_eq!(raw.enabled, Some(false));
+        assert_eq!(raw.enabled, None);
         assert_eq!(
             details(&raw),
             [
