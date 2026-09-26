@@ -16,6 +16,9 @@ struct Inner {
     next_id: i64,
     fail_on: HashSet<&'static str>,
     calls: Vec<String>,
+    /// find_by_id がこの回数目 (1 始まり) 以降は None を返す
+    find_by_id_missing_from: Option<usize>,
+    find_by_id_count: usize,
 }
 
 #[derive(Clone, Default)]
@@ -56,6 +59,11 @@ impl FakeUserStore {
         self.inner.lock().unwrap().fail_on.insert(operation);
     }
 
+    /// find_by_id が n 回目以降は None を返すようにする (書き込み直後に行が消えた状況の再現)。
+    pub fn find_by_id_missing_from(&self, nth_call: usize) {
+        self.inner.lock().unwrap().find_by_id_missing_from = Some(nth_call);
+    }
+
     /// 呼ばれた操作の記録 (例: "increment_failed_login_attempts(admin)")。
     pub fn calls(&self) -> Vec<String> {
         self.inner.lock().unwrap().calls.clone()
@@ -87,6 +95,16 @@ impl UserStore for FakeUserStore {
 impl UserRepository for FakeUserStore {
     async fn find_by_id(&mut self, id: i64) -> Result<Option<User>, sqlx::Error> {
         self.record(format!("find_by_id({id})"), "find_by_id")?;
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.find_by_id_count += 1;
+            if inner
+                .find_by_id_missing_from
+                .is_some_and(|n| inner.find_by_id_count >= n)
+            {
+                return Ok(None);
+            }
+        }
         Ok(self.with(|users| users.iter().find(|u| u.id == id).cloned()))
     }
 

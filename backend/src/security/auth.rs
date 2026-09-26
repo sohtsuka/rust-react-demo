@@ -11,6 +11,7 @@ use crate::model::entity::User;
 use crate::model::enums::UserRole;
 use crate::repository::UserStore;
 use crate::security::password::PasswordEncoder;
+use crate::util::blocking::run_blocking;
 use crate::util::json_time;
 
 /// 認証の失敗理由。
@@ -85,18 +86,6 @@ impl AuthManager {
     }
 }
 
-/// CPU を使う処理を非同期ランタイムのワーカーを塞がずに実行する。
-async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
-    // Err 側は `!` (panic の再送出) なので分岐せずに取り出せる
-    let Ok(value) = tokio::task::spawn_blocking(f).await.map_err(resume_panic);
-    value
-}
-
-/// ブロッキング処理の中で起きた panic を呼び出し側で再送出する。
-fn resume_panic(error: tokio::task::JoinError) -> ! {
-    std::panic::resume_unwind(error.into_panic())
-}
-
 /// `CustomUserDetails#isAccountNonLocked` の否定: ロック期限が現在時刻より前でなければロック中。
 pub fn is_locked(user: &User, now: NaiveDateTime) -> bool {
     user.locked_until.is_some_and(|until| until >= now)
@@ -165,12 +154,6 @@ mod tests {
         assert!(require_any_role(&admin, &[UserRole::Admin]).is_ok());
         assert!(require_any_role(&manager, &[UserRole::Admin, UserRole::Manager]).is_ok());
         assert_eq!(require_any_role(&manager, &[UserRole::Admin]), Err(AppError::Forbidden));
-    }
-
-    #[tokio::test]
-    #[should_panic(expected = "boom")]
-    async fn run_blocking_propagates_panics() {
-        run_blocking::<()>(|| panic!("boom")).await;
     }
 
     mod authenticate {

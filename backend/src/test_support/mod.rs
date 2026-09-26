@@ -1,5 +1,6 @@
 //! 単体テスト用の補助 (Java 版のテストコード相当のため、カバレッジ計測の対象外)。
 
+pub mod fake_batch_repository;
 pub mod fake_user_store;
 pub mod fixtures;
 
@@ -37,5 +38,10 @@ pub fn lazy_state() -> AppState {
 pub fn state_with_store(store: Arc<dyn UserStore>) -> AppState {
     let config = test_config();
     let pool = lazy_pool(&config);
-    AppState::with_user_store(config, pool, store)
+    AppState::with_repositories(
+        config,
+        pool,
+        store,
+        Arc::new(fake_batch_repository::FakeBatchRepository::default()),
+    )
 }

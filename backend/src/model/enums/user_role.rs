@@ -41,6 +41,14 @@ impl FromStr for UserRole {
 
 varchar_enum!(UserRole);
 
+impl crate::util::jackson::JacksonEnum for UserRole {
+    const VARIANTS: &'static [Self] = &[Self::Admin, Self::Manager, Self::User];
+
+    fn name(self) -> &'static str {
+        self.as_str()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

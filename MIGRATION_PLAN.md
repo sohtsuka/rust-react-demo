@@ -3,7 +3,7 @@
 `spring-react-demo/backend`（Java 25 / Spring Boot 4 / MyBatis）を Rust で書き直し、`rust-react-demo/` に React フロントエンドと合わせた独立リポジトリとして構成するための計画。
 
 - 作成日: 2026-09-26
-- 進捗: Phase 0〜3 完了（2026-09-26）
+- 進捗: Phase 0〜4 完了（2026-09-26）
 - 移行元: `spring-react-demo/`（backend 約 2,000 行、テスト 16 クラス）
 - 移行先: `rust-react-demo/`
 
@@ -101,13 +101,14 @@ rust-react-demo/
 | JSON | serde, serde_json | Jackson |
 | 日時 | chrono, iana-time-zone | java.time |
 | バリデーション | 自前実装（`util::validation`）＋ regex, stringprep, idna（Email の IDN 判定） | Hibernate Validator |
+| リクエスト本文の読み取り | 自前実装（`util::jackson`。serde_json の RawValue で「キー → 生の値」に読み、項目ごとに Jackson 互換で変換） | Jackson |
 | パスワード | argon2, password-hash, rand, base64 | Bouncy Castle / Argon2PasswordEncoder |
 | レート制限 | governor（キー付きレートリミッター） | Bucket4j |
 | セッション / CSRF / 認証 | 自前実装（`security` モジュール）＋ uuid（CSRF トークン）, subtle（定数時間比較）, form_urlencoded（`_csrf` パラメーター） | Tomcat HttpSession / Spring Security |
 | エラー | thiserror（ライブラリ部）, anyhow（main のみ） | — |
 | 設定 | toml（層の重ね合わせは自前） | application.yml |
 | ログ | tracing, tracing-subscriber | SLF4J + Logback |
-| テスト | mockall, testcontainers-modules（postgres。testcontainers 本体はこの再エクスポートを使う）, tower（ServiceExt::oneshot）, http-body-util, reqwest（差分テスト）, syn（アーキテクチャテスト） | JUnit / Mockito / MockMvc / Testcontainers / ArchUnit |
+| テスト | 手書きの偽物（`src/test_support/` の FakeUserStore / FakeBatchRepository。失敗の注入と呼び出し記録ができる）, testcontainers-modules（postgres。testcontainers 本体はこの再エクスポートを使う）, tower（ServiceExt::oneshot）, http-body-util, reqwest（差分テスト）, syn（アーキテクチャテスト） | JUnit / Mockito / MockMvc / Testcontainers / ArchUnit |
 
 ### 3.3 Java → Rust 対応表
 
@@ -146,7 +147,7 @@ pub struct AppState {
 }
 ```
 
-- trait オブジェクトで差し替え可能にし、ハンドラーのテストではモックの Service、Service のテストではモックの Repository を注入する（mockall）
+- trait オブジェクトで差し替え可能にし、ハンドラーのテストでは偽物の Service、Service のテストでは偽物の Repository を注入する。mockall ではなく、メモリ上で動く手書きの偽物を使う（状態を持つので「10 回失敗でロック」のような流れをそのまま確かめられ、任意の操作を失敗させる機能でエラー経路も網羅できるため）
 - async trait はネイティブの `async fn in trait` を使い、`dyn` 互換が必要な箇所だけ `#[async_trait]` か `Pin<Box<dyn Future>>` を返す形にする
 
 ### 4.2 トランザクション
@@ -427,7 +428,7 @@ Java 版を dev プロファイルで起動し、curl で応答を観察した�
 | Java のテスト | Rust のテスト | 方式 |
 |---|---|---|
 | `controller/*ControllerTest`（@WebMvcTest） | `tests/api_*.rs` または各 controller の `#[cfg(test)]` | `build_app(state)` にモックの Service を注入し、`tower::ServiceExt::oneshot` でリクエストを送る。セッションや CSRF も通した状態で確認する |
-| `service/*ServiceTest`（Mockito） | `service/*` の `#[cfg(test)]` | mockall で Repository / UnitOfWork をモックする。バッチは `tokio::time::pause()` で時間を進める |
+| `service/*ServiceTest`（Mockito） | `service/*` の `#[cfg(test)]` | 偽物の Repository を使う。バッチは tokio の時間を止めて進める（`start_paused`） |
 | `repository/*RepositoryTest`（Testcontainers） | `tests/repository_*.rs` | testcontainers-rs で `postgres:18.3` を起動し、マイグレーションを適用する |
 | `config/SecurityConfig(Integration)Test` | `tests/security_*.rs` | ヘッダー、CSRF、401/403 の形、ミドルウェアの順序 |
 | `exception/GlobalExceptionHandlerTest` | `exception/*` の `#[cfg(test)]` | |

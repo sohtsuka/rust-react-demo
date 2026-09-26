@@ -7,6 +7,7 @@ pub mod logging;
 pub mod model;
 pub mod repository;
 pub mod security;
+pub mod service;
 pub mod state;
 pub mod util;
 
@@ -61,7 +62,11 @@ pub async fn run(config: AppConfig, shutdown: CancellationToken) -> anyhow::Resu
     tracing::info!("Started on port {} (profile: {:?})", config.server_port, config.profile);
     let state = AppState::new(config, pool);
     state.sessions.spawn_purge_task(shutdown.clone());
-    serve(listener, state, shutdown).await.map_err(anyhow::Error::from)
+    let batch_service = std::sync::Arc::clone(&state.batch_service);
+    let served = serve(listener, state, shutdown).await;
+    // 実行中のバッチを中断し、「ジョブが中断されました」の記録が終わるまで待ってから終了する
+    batch_service.shutdown().await;
+    served.map_err(anyhow::Error::from)
 }
 
 #[cfg(test)]

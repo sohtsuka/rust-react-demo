@@ -163,7 +163,12 @@ mod tests {
             let mut config = crate::test_support::test_config();
             config.session.cookie_secure = false;
             let pool = crate::test_support::lazy_pool(&config);
-            AppState::with_user_store(config, pool, Arc::new(FakeUserStore::default()))
+            AppState::with_repositories(
+                config,
+                pool,
+                Arc::new(FakeUserStore::default()),
+                Arc::new(crate::test_support::fake_batch_repository::FakeBatchRepository::default()),
+            )
         }
 
         /// ログイン済みのセッションを作り、その Cookie ヘッダーの値を返す
