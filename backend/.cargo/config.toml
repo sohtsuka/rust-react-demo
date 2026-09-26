@@ -7,3 +7,8 @@ cov = [
   "--fail-under-regions", "100",
   "--ignore-filename-regex", "(src/main\\.rs|src/bin/|/rustlib/src/)",
 ]
+
+[env]
+# sqlx のクエリマクロは既定でコミット済みの .sqlx/ を使う (DB 不要)。
+# SQL を変更したら scripts/sqlx-prepare.sh で作り直す。
+SQLX_OFFLINE = "true"

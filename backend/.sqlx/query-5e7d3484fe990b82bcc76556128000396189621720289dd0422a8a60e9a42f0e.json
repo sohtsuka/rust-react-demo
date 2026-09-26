@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n               SET failed_login_attempts = failed_login_attempts + 1,\n                   updated_at            = CURRENT_TIMESTAMP\n               WHERE username = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5e7d3484fe990b82bcc76556128000396189621720289dd0422a8a60e9a42f0e"
+}

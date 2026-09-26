@@ -1,0 +1,208 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, job_name, status AS \"status: BatchJobStatus\", total_items, processed_items,\n                      success_count, failure_count, progress_percent, failure_at_item, processing_delay_ms,\n                      current_item, recent_events, created_at, started_at, completed_at, updated_at\n               FROM online_batch_jobs\n               WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "job_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "job_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status: BatchJobStatus",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "total_items",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "total_items"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "processed_items",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "processed_items"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "success_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "success_count"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "failure_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "failure_count"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "progress_percent",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "progress_percent"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "failure_at_item",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "failure_at_item"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "processing_delay_ms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "processing_delay_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "current_item",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "current_item"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "recent_events",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "recent_events"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "started_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "completed_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "updated_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "online_batch_jobs",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "4fb4b9ae46fc0424a89a479797428958fe18e48087922860b4878cd6b336ac94"
+}

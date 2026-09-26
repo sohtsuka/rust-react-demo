@@ -34,3 +34,11 @@ pub async fn start_postgres() -> TestDb {
     };
     TestDb { container, config }
 }
+
+/// コンテナを起動し、マイグレーション (testdata なし) を適用した接続プールを返す。
+pub async fn migrated_pool() -> (TestDb, sqlx::PgPool) {
+    let test_db = start_postgres().await;
+    let pool = app::db::connect(&test_db.config).await.unwrap();
+    app::db::migrate(&pool, false).await.unwrap();
+    (test_db, pool)
+}

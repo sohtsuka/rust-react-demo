@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE online_batch_jobs\n               SET status           = $1,\n                   processed_items  = $2,\n                   success_count    = $3,\n                   failure_count    = $4,\n                   progress_percent = $5,\n                   current_item     = $6,\n                   recent_events    = $7,\n                   started_at       = $8,\n                   completed_at     = $9,\n                   updated_at       = CURRENT_TIMESTAMP\n               WHERE id = $10",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Varchar",
+        "Text",
+        "Timestamp",
+        "Timestamp",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c768fbbf87b4b97821d994e3be0a9054bf904483ea297f8dd7be2b6e39e14f6c"
+}

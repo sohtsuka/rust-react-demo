@@ -1,8 +1,8 @@
 //! DB 接続とマイグレーション (Java 版 DataSource / MyBatisConfig / FlywayConfig 相当)。
 
-use sqlx::PgPool;
 use sqlx::migrate::MigrateError;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{PgConnection, PgPool};
 
 use crate::config::DbConfig;
 
@@ -37,24 +37,23 @@ fn resolve_time_zone(tz_env: Option<String>, detected: Option<String>) -> String
 /// `CURRENT_TIMESTAMP` がアプリのローカル時刻で TIMESTAMP 列に入る。sqlx は起動パラメーターで
 /// TimeZone=UTC を送る (options での指定も上書きされる) ため、接続直後に設定し直す。
 pub async fn connect(db: &DbConfig) -> Result<PgPool, sqlx::Error> {
-    connect_with_time_zone(db, local_time_zone()).await
-}
-
-/// タイムゾーンを指定して接続プールを作る。
-pub async fn connect_with_time_zone(db: &DbConfig, time_zone: String) -> Result<PgPool, sqlx::Error> {
+    let time_zone = local_time_zone();
     PgPoolOptions::new()
         .after_connect(move |conn, _meta| {
             let time_zone = time_zone.clone();
-            Box::pin(async move {
-                sqlx::query("SELECT set_config('TimeZone', $1, false)")
-                    .bind(time_zone)
-                    .execute(conn)
-                    .await?;
-                Ok(())
-            })
+            Box::pin(async move { set_session_time_zone(conn, &time_zone).await })
         })
         .connect_with(connect_options(db)?)
         .await
+}
+
+/// 接続のセッションのタイムゾーンを設定する。
+pub async fn set_session_time_zone(conn: &mut PgConnection, time_zone: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT set_config('TimeZone', $1, false)")
+        .bind(time_zone)
+        .execute(conn)
+        .await
+        .map(drop)
 }
 
 /// マイグレーションを適用する。`apply_testdata` が true なら開発用初期データも適用する。

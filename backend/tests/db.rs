@@ -21,9 +21,14 @@ async fn connect_sets_time_zone_and_statement_timeout() {
 
 #[tokio::test]
 async fn connect_fails_with_wrong_password() {
-    let mut config = common::start_postgres().await.config;
+    // コンテナを保持する値 (test_db) を生かしておくこと。破棄するとコンテナが止まり接続拒否になる
+    let test_db = common::start_postgres().await;
+    let mut config = test_db.config.clone();
     config.password = "wrong".into();
+    let started = std::time::Instant::now();
     assert!(db::connect(&config).await.is_err());
+    // 認証エラーは再試行されない (接続拒否は acquire_timeout の 30 秒まで再試行される)
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
 #[tokio::test]
@@ -112,14 +117,21 @@ async fn current_timestamp_uses_local_time_zone() {
 }
 
 #[tokio::test]
-async fn connect_fails_for_invalid_url_or_time_zone() {
+async fn connect_fails_for_invalid_url() {
     let test_db = common::start_postgres().await;
-    let mut invalid_url = test_db.config.clone();
-    invalid_url.url = "postgres://localhost:notaport/appdb".into();
-    assert!(db::connect(&invalid_url).await.is_err());
-    assert!(
-        db::connect_with_time_zone(&test_db.config, "Invalid/Zone".into())
-            .await
-            .is_err()
-    );
+    let mut config = test_db.config.clone();
+    config.url = "postgres://localhost:notaport/appdb".into();
+    assert!(db::connect(&config).await.is_err());
+}
+
+#[tokio::test]
+async fn set_session_time_zone_rejects_unknown_zone() {
+    use sqlx::Connection;
+
+    let test_db = common::start_postgres().await;
+    let mut conn = sqlx::PgConnection::connect_with(&db::connect_options(&test_db.config).unwrap())
+        .await
+        .unwrap();
+    db::set_session_time_zone(&mut conn, "Asia/Tokyo").await.unwrap();
+    assert!(db::set_session_time_zone(&mut conn, "Invalid/Zone").await.is_err());
 }

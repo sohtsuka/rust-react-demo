@@ -3,7 +3,7 @@
 `spring-react-demo/backend`（Java 25 / Spring Boot 4 / MyBatis）を Rust で書き直し、`rust-react-demo/` に React フロントエンドと合わせた独立リポジトリとして構成するための計画。
 
 - 作成日: 2026-09-26
-- 進捗: Phase 0・Phase 1 完了（2026-09-26）
+- 進捗: Phase 0〜2 完了（2026-09-26）
 - 移行元: `spring-react-demo/`（backend 約 2,000 行、テスト 16 クラス）
 - 移行先: `rust-react-demo/`
 
@@ -153,9 +153,10 @@ pub struct AppState {
 
 `UserServiceImpl` の `@Transactional` の範囲を再現する（create は exists → insert → 再取得、update は取得 → exists → update → 再取得）。
 
-- `trait UnitOfWork { async fn begin(&self) -> Result<Box<dyn UserTx>>; }` を用意し、`UserTx` は Repository のメソッドと `commit()` を持つ
-- 本番実装は `sqlx::Transaction<'static, Postgres>` を包む。テスト用にモック実装を用意する
-- `readOnly = true` のメソッド（findAll / findById）は、トランザクションを張らずにプールから直接読む
+- `trait UserStore { async fn begin(&self) -> Result<Box<dyn UserRepository>>; }` でトランザクションを開始し、`UserRepository` は Mapper 相当のメソッドと `commit(self: Box<Self>)` を持つ（Phase 2 で実装済み）
+- 本番実装（`PgUserStore`）は `sqlx::Transaction<'static, Postgres>` を包む。commit は所有権ごと消費するので確定後の利用はコンパイルエラーになり、commit せずに破棄するとロールバックされる。Service のテストではモックに差し替える
+- `readOnly = true` のメソッド（findAll / findById）や認証時のユーザー読み込みも同じく `begin()` 経由にする（Java 版も読み取り専用トランザクションの中で実行している）
+- `OnlineBatchJobRepository` は Java 版でもトランザクションを使わないため、プールに対して 1 文ずつ実行する（`&self` のメソッド）
 
 ### 4.3 リクエスト処理の順序（Spring Security のフィルターチェーンに合わせる）
 
@@ -197,7 +198,9 @@ CSRF 検証が認証より先にあるため、「未認証かつ CSRF トーク
 
 - `migrations/` の SQL は Flyway の V1〜V3 と**同一内容**にする（ファイル名だけ sqlx 形式にする）。テストデータ V100 は `testdata/` に置き、別の `Migrator` で `set_ignore_missing(true)` を付けて適用する（2 つの Migrator が同じ `_sqlx_migrations` テーブルを共有するため）
 - **タイムゾーン**: PgJDBC はセッションの TimeZone に JVM の既定タイムゾーンを設定するので、`CURRENT_TIMESTAMP` はアプリのローカル時刻で `TIMESTAMP` 列に入る。sqlx は起動パラメーターで `TimeZone=UTC` を送る（接続文字列の `options` で指定しても上書きされる）ため、`after_connect` で `set_config('TimeZone', <名前>)` を実行する。名前は JVM と同様に環境変数 TZ を優先し、次に iana-time-zone で取得する
-- 取得は `query_as!`（コンパイル時に検証）を使う。CI は `SQLX_OFFLINE=true` と、コミットした `.sqlx/` で型検査する
+- 取得は `query_as!`（コンパイル時に検証）を使う。`.cargo/config.toml` で `SQLX_OFFLINE=true` を既定にし、コミットした `.sqlx/` で型検査する（ビルドに DB は不要）。SQL を変更したら `backend/scripts/sqlx-prepare.sh` で `.sqlx/` を作り直す。このスクリプトは一時的な PostgreSQL コンテナにマイグレーションを流し、`SQLX_OFFLINE_DIR` を指定してビルドする（Nix の sqlx-cli 0.8 とクレート 0.9 のバージョン差を避けるため `cargo sqlx prepare` は使わない）
+- 列挙型の列は `AS "role: UserRole"` の型指定で読み、未知の値はデコードエラーにする（MyBatis の EnumTypeHandler と同じ）
+- 接続失敗時の動作: 認証エラーなどは即座に失敗し、接続拒否（DB が起動途中など）だけ `acquire_timeout`（30 秒、HikariCP の connectionTimeout と同じ）まで再試行する
 - `statement_timeout = 30s`（MyBatis の `defaultStatementTimeout`）を接続時に設定する
 
 ### 5.3 パスワード（PepperPasswordEncoder）

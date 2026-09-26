@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n               SET locked_until = $1,\n                   updated_at   = CURRENT_TIMESTAMP\n               WHERE username = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamp",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf69dea697bf20d3246a0261126f058cb4e5bf688ec1e88aec3145e6b8bc2d8f"
+}

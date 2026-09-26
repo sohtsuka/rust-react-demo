@@ -5,6 +5,7 @@ pub mod db;
 pub mod exception;
 pub mod logging;
 pub mod model;
+pub mod repository;
 pub mod state;
 pub mod util;
 
