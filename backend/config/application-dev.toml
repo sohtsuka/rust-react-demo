@@ -1,0 +1,14 @@
+# dev プロファイル (Java 版 application-dev.yml 相当)
+
+[session]
+# 開発環境は HTTP のため false
+cookie_secure = false
+
+[security]
+pepper = "dev-pepper-change-in-production"
+
+[migration]
+apply_testdata = true
+
+[logging]
+filter = "info,app=debug,sqlx=debug,tower_http=debug"

@@ -1,0 +1,7 @@
+# test プロファイル (Java 版 application-test.yml / src/test/resources/application.yml 相当)
+
+[security]
+pepper = "test-pepper-value"
+
+[logging]
+filter = "warn,app=info"

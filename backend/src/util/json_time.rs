@@ -1,0 +1,183 @@
+//! Java 版と同じ書式で日時を文字列化する。
+//!
+//! Java 版では用途によって 3 種類の書式が使われている:
+//!
+//! | 用途 | Java | 例 |
+//! |---|---|---|
+//! | DTO の日時項目 | Jackson (`ISO_LOCAL_DATE_TIME`) | `2026-04-25T10:00:01.12` |
+//! | recentEvents の先頭 | `LocalDateTime.toString()` | `2026-04-25T10:00:01.120` |
+//! | ErrorResponse.timestamp | `Instant.toString()` | `2026-04-25T01:00:01.120Z` |
+
+use chrono::{DateTime, Local, NaiveDateTime, SubsecRound, Timelike, Utc};
+use serde::Serializer;
+
+/// 現在のローカル日時 (`LocalDateTime.now()` 相当)。
+/// Linux の JDK と PostgreSQL の TIMESTAMP に合わせてマイクロ秒に切り捨てる。
+pub fn now_local() -> NaiveDateTime {
+    Local::now().naive_local().trunc_subsecs(6)
+}
+
+/// 現在の UTC 日時 (`Instant.now()` 相当)。マイクロ秒に切り捨てる。
+pub fn now_utc() -> DateTime<Utc> {
+    Utc::now().trunc_subsecs(6)
+}
+
+/// Jackson の `LocalDateTime` 書式 (`DateTimeFormatter.ISO_LOCAL_DATE_TIME`)。
+/// 秒は常に出力し、小数部は末尾の 0 を削った最短の桁数で出力する。
+pub fn format_jackson(value: &NaiveDateTime) -> String {
+    let mut out = value.format("%Y-%m-%dT%H:%M:%S").to_string();
+    let nanos = value.nanosecond();
+    if nanos > 0 {
+        let digits = format!("{nanos:09}");
+        out.push('.');
+        out.push_str(digits.trim_end_matches('0'));
+    }
+    out
+}
+
+/// `LocalDateTime.toString()` の書式。
+/// 秒と小数部がともに 0 なら秒を省略し、小数部は 3 / 6 / 9 桁単位で出力する。
+pub fn format_local_date_time(value: &NaiveDateTime) -> String {
+    let mut out = value.format("%Y-%m-%dT%H:%M").to_string();
+    let seconds = value.second();
+    let nanos = value.nanosecond();
+    if seconds > 0 || nanos > 0 {
+        out.push_str(&format!(":{seconds:02}"));
+        push_fraction_in_groups_of_three(&mut out, nanos);
+    }
+    out
+}
+
+/// `Instant.toString()` の書式 (`DateTimeFormatter.ISO_INSTANT`)。
+/// 秒は常に出力し、小数部は 3 / 6 / 9 桁単位、末尾に `Z` を付ける。
+pub fn format_instant(value: &DateTime<Utc>) -> String {
+    let mut out = value.format("%Y-%m-%dT%H:%M:%S").to_string();
+    push_fraction_in_groups_of_three(&mut out, value.nanosecond());
+    out.push('Z');
+    out
+}
+
+fn push_fraction_in_groups_of_three(out: &mut String, nanos: u32) {
+    if nanos == 0 {
+        return;
+    }
+    let formatted = if nanos.is_multiple_of(1_000_000) {
+        format!(".{:03}", nanos / 1_000_000)
+    } else if nanos.is_multiple_of(1_000) {
+        format!(".{:06}", nanos / 1_000)
+    } else {
+        format!(".{nanos:09}")
+    };
+    out.push_str(&formatted);
+}
+
+/// `#[serde(serialize_with = "jackson::serialize")]` で DTO の日時項目に使う。
+pub mod jackson {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(value: &NaiveDateTime, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&format_jackson(value))
+    }
+
+    /// `Option<NaiveDateTime>` 用。`None` は `null` として出力する (Jackson の既定)。
+    pub mod option {
+        use super::*;
+
+        pub fn serialize<S: Serializer>(value: &Option<NaiveDateTime>, serializer: S) -> Result<S::Ok, S::Error> {
+            match value {
+                Some(value) => super::serialize(value, serializer),
+                None => serializer.serialize_none(),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+    use serde::Serialize;
+
+    use super::*;
+
+    fn dt(h: u32, m: u32, s: u32, nanos: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 4, 25)
+            .unwrap()
+            .and_hms_nano_opt(h, m, s, nanos)
+            .unwrap()
+    }
+
+    #[test]
+    fn jackson_format_trims_trailing_zeros_and_keeps_seconds() {
+        assert_eq!(format_jackson(&dt(10, 0, 0, 0)), "2026-04-25T10:00:00");
+        assert_eq!(format_jackson(&dt(10, 0, 1, 0)), "2026-04-25T10:00:01");
+        assert_eq!(format_jackson(&dt(10, 0, 1, 120_000_000)), "2026-04-25T10:00:01.12");
+        assert_eq!(format_jackson(&dt(10, 0, 1, 100_000_000)), "2026-04-25T10:00:01.1");
+        assert_eq!(format_jackson(&dt(10, 0, 1, 123_456_000)), "2026-04-25T10:00:01.123456");
+        assert_eq!(format_jackson(&dt(10, 0, 1, 1_000)), "2026-04-25T10:00:01.000001");
+        assert_eq!(
+            format_jackson(&dt(10, 0, 1, 123_456_789)),
+            "2026-04-25T10:00:01.123456789"
+        );
+    }
+
+    #[test]
+    fn local_date_time_to_string_omits_zero_seconds_and_groups_fraction() {
+        assert_eq!(format_local_date_time(&dt(10, 0, 0, 0)), "2026-04-25T10:00");
+        assert_eq!(format_local_date_time(&dt(10, 0, 3, 0)), "2026-04-25T10:00:03");
+        assert_eq!(
+            format_local_date_time(&dt(10, 0, 0, 1_000)),
+            "2026-04-25T10:00:00.000001"
+        );
+        assert_eq!(
+            format_local_date_time(&dt(10, 0, 3, 120_000_000)),
+            "2026-04-25T10:00:03.120"
+        );
+        assert_eq!(
+            format_local_date_time(&dt(10, 0, 3, 123_450_000)),
+            "2026-04-25T10:00:03.123450"
+        );
+        assert_eq!(
+            format_local_date_time(&dt(10, 0, 3, 123_456_789)),
+            "2026-04-25T10:00:03.123456789"
+        );
+    }
+
+    #[test]
+    fn instant_format_uses_groups_of_three_and_z() {
+        let utc = |nanos| dt(1, 0, 0, nanos).and_utc();
+        assert_eq!(format_instant(&utc(0)), "2026-04-25T01:00:00Z");
+        assert_eq!(format_instant(&utc(500_000_000)), "2026-04-25T01:00:00.500Z");
+        assert_eq!(format_instant(&utc(123_456_000)), "2026-04-25T01:00:00.123456Z");
+        assert_eq!(format_instant(&utc(123_456_789)), "2026-04-25T01:00:00.123456789Z");
+    }
+
+    #[test]
+    fn now_is_truncated_to_microseconds() {
+        assert_eq!(now_local().nanosecond() % 1_000, 0);
+        assert_eq!(now_utc().nanosecond() % 1_000, 0);
+    }
+
+    #[test]
+    fn serde_helpers_serialize_values_and_null() {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Sample {
+            #[serde(serialize_with = "jackson::serialize")]
+            created_at: NaiveDateTime,
+            #[serde(serialize_with = "jackson::option::serialize")]
+            started_at: Option<NaiveDateTime>,
+            #[serde(serialize_with = "jackson::option::serialize")]
+            completed_at: Option<NaiveDateTime>,
+        }
+        let json = serde_json::to_string(&Sample {
+            created_at: dt(10, 0, 0, 0),
+            started_at: Some(dt(10, 0, 1, 500_000_000)),
+            completed_at: None,
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            r#"{"createdAt":"2026-04-25T10:00:00","startedAt":"2026-04-25T10:00:01.5","completedAt":null}"#
+        );
+    }
+}

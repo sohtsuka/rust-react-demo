@@ -37,6 +37,14 @@
 
             shellHook = ''
               export PS1="\n\[\033[1;32m\][devshell:\w]\$\[\033[0m\] "
+
+              # testcontainers (DB テスト) を rootless Podman で動かす。
+              # ソケットが無ければ: podman system service --time=0 unix://$XDG_RUNTIME_DIR/podman/podman.sock &
+              podman_sock="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
+              if [ -z "''${DOCKER_HOST:-}" ] && [ -S "$podman_sock" ]; then
+                export DOCKER_HOST="unix://$podman_sock"
+                export TESTCONTAINERS_RYUK_DISABLED=true
+              fi
             '';
           };
         });

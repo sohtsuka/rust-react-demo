@@ -3,6 +3,7 @@
 `spring-react-demo/backend`（Java 25 / Spring Boot 4 / MyBatis）を Rust で書き直し、`rust-react-demo/` に React フロントエンドと合わせた独立リポジトリとして構成するための計画。
 
 - 作成日: 2026-09-26
+- 進捗: Phase 0・Phase 1 完了（2026-09-26）
 - 移行元: `spring-react-demo/`（backend 約 2,000 行、テスト 16 クラス）
 - 移行先: `rust-react-demo/`
 
@@ -32,7 +33,7 @@
 1. **セッションと CSRF は自前のミドルウェアで実装する。** `tower-sessions` はアイドルタイムアウトを使うと Cookie に `Max-Age` が付き、現行（Tomcat のセッション Cookie には期限なし）と一致しない。CSRF も Spring の `CookieCsrfTokenRepository` と同じ方式のクレートがない。どちらも 100〜200 行程度で済む
 2. **セッション ID の値の形式は互換対象外**（Tomcat は大文字 16 進 32 桁）。クライアントからは中身の見えないトークンなので、128 bit 以上の乱数であれば形式は問わない
 3. **Rust 版 DB のホストポートは 5433** にする（`compose.yaml` で設定）。Java 版（5432）と同時に起動して差分テスト（§8.3）を回すため。アプリのポートは互換性のため 8080 のままとし、差分テストのときだけ `SERVER_PORT=8081` で起動する
-4. **設定は TOML ファイルをプロファイルごとに重ね、環境変数で上書きする方式**（`config/application.toml` → `application-{profile}.toml` → 環境変数）。プロファイルは `APP_PROFILE`（`dev` / `test` / 未指定＝本番）で指定する
+4. **設定は TOML ファイルをプロファイルごとに重ね、環境変数で上書きする方式**（`config/application.toml` → `application-{profile}.toml` → 環境変数）。TOML はバイナリに埋め込む（Java 版がクラスパスの yml を読むのと同様に、カレントディレクトリに依存しない）。プロファイルは `APP_PROFILE`（`dev` / `test` / 未指定＝本番）で指定し、Spring と同様に未知のプロファイル名は共通設定のみとして扱う
 5. **`DB_URL` は `postgres://...` 形式のみ受け付ける**（`jdbc:` 付きの形式との互換は不要。ユーザー確認済み）。`DB_USERNAME` / `DB_PASSWORD` は別途接続オプションに設定する
 6. **Accept-Language が無いか、日本語・英語以外のとき**は `APP_DEFAULT_LOCALE` の文言を使う。**未設定の場合の既定値はシステムロケール**にする（ユーザー確認済み）。JVM の既定ロケールへフォールバックする現行の動作に相当する
    - システムロケールは `sys-locale` クレートで取得する（Unix では `LC_ALL` → `LC_MESSAGES` → `LANG` の順。JVM と同じ情報源）
@@ -99,14 +100,14 @@ rust-react-demo/
 | DB | sqlx（postgres, runtime-tokio, tls-rustls, chrono, migrate, macros） | MyBatis + HikariCP + Flyway |
 | JSON | serde, serde_json | Jackson |
 | 日時 | chrono, iana-time-zone | java.time |
-| バリデーション | validator（derive）＋自前のメッセージ変換 | Hibernate Validator |
+| バリデーション | 自前実装（`util::validation`）＋ regex, stringprep, idna（Email の IDN 判定） | Hibernate Validator |
 | パスワード | argon2, password-hash, rand, base64 | Bouncy Castle / Argon2PasswordEncoder |
 | レート制限 | governor（キー付きレートリミッター） | Bucket4j |
 | セッション / CSRF | 自前実装（dashmap, cookie, uuid） | Spring Session / Spring Security |
 | エラー | thiserror（ライブラリ部）, anyhow（main のみ） | — |
-| 設定 | config | application.yml |
+| 設定 | toml（層の重ね合わせは自前） | application.yml |
 | ログ | tracing, tracing-subscriber | SLF4J + Logback |
-| テスト | mockall, testcontainers, testcontainers-modules（postgres）, tower（ServiceExt::oneshot）, http-body-util, reqwest（差分テスト）, syn（アーキテクチャテスト） | JUnit / Mockito / MockMvc / Testcontainers / ArchUnit |
+| テスト | mockall, testcontainers-modules（postgres。testcontainers 本体はこの再エクスポートを使う）, tower（ServiceExt::oneshot）, http-body-util, reqwest（差分テスト）, syn（アーキテクチャテスト） | JUnit / Mockito / MockMvc / Testcontainers / ArchUnit |
 
 ### 3.3 Java → Rust 対応表
 
@@ -195,7 +196,7 @@ CSRF 検証が認証より先にあるため、「未認証かつ CSRF トーク
 ### 5.2 DB・マイグレーション
 
 - `migrations/` の SQL は Flyway の V1〜V3 と**同一内容**にする（ファイル名だけ sqlx 形式にする）。テストデータ V100 は `testdata/` に置き、別の `Migrator` で `set_ignore_missing(true)` を付けて適用する（2 つの Migrator が同じ `_sqlx_migrations` テーブルを共有するため）
-- **タイムゾーン**: PgJDBC はセッションの TimeZone に JVM の既定タイムゾーンを設定するので、`CURRENT_TIMESTAMP` はアプリのローカル時刻で `TIMESTAMP` 列に入る。sqlx はこれを設定しないため、`after_connect` で `SET TIME ZONE '<iana-time-zone で取得した名前>'` を実行する
+- **タイムゾーン**: PgJDBC はセッションの TimeZone に JVM の既定タイムゾーンを設定するので、`CURRENT_TIMESTAMP` はアプリのローカル時刻で `TIMESTAMP` 列に入る。sqlx は起動パラメーターで `TimeZone=UTC` を送る（接続文字列の `options` で指定しても上書きされる）ため、`after_connect` で `set_config('TimeZone', <名前>)` を実行する。名前は JVM と同様に環境変数 TZ を優先し、次に iana-time-zone で取得する
 - 取得は `query_as!`（コンパイル時に検証）を使う。CI は `SQLX_OFFLINE=true` と、コミットした `.sqlx/` で型検査する
 - `statement_timeout = 30s`（MyBatis の `defaultStatementTimeout`）を接続時に設定する
 
@@ -304,15 +305,15 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 - 解析できない JSON、型の違い、enum の不正な値、i32 のオーバーフロー → `400 VALIDATION_ERROR`「リクエストボディの形式が正しくありません」
 - 数値項目へのスカラー変換（`"8"` → 8、`8.0` → 8 など）は Jackson 3 の既定の動作を**差分テストで確認してから**合わせる
 - 未知のフィールドは無視する（Spring Boot の既定）
-- Content-Type が JSON 以外 → 現行ではグローバルハンドラーで 500 になる見込み。差分テストで確認する
+- Content-Type が JSON 以外 → 現行ではグローバルハンドラーで 500 になる見込み（`HttpMediaTypeNotSupportedException` を `Exception` のハンドラーが拾うため）。Phase 1 ではこの見込みどおり 500 で実装した。差分テストで確認する
 
 ### 6.2.2〜6.2.5 バリデーション規則（Hibernate Validator の意味を再現）
 
 | 制約 | 再現のポイント |
 |---|---|
-| `@NotBlank` | Java の `String.trim()` 相当: **U+0020 以下の文字だけ**を取り除く（全角スペースは取り除かない） |
+| `@NotBlank` | Hibernate 9.0.1 は `String.isBlank()`（`Character.isWhitespace` 基準）で判定する。**全角スペース（U+3000）だけの文字列も空白扱い**。U+00A0 / U+2007 / U+202F は空白扱いしない。Rust の `char::is_whitespace` とは範囲が違うため自前で判定する（jar の逆アセンブルで確認。当初の「trim 相当」は誤りだった） |
 | `@Size` | 長さは **UTF-16 のコード単位数**（`encode_utf16().count()`）で数える |
-| `@Email` | Hibernate の `EmailValidator` のアルゴリズムを移植する（null と空文字は有効） |
+| `@Email` | Hibernate の `AbstractEmailValidator` / `DomainNameUtil` を移植する（null と空文字は有効）。最後の `@` で分割し、ローカル部は 64（UTF-16 単位）以内かつ正規表現に一致すること。ドメイン部は「末尾が `.` でない」「`java.net.IDN.toASCII` が成功する（nameprep → punycode、各ラベル 63 文字以内、空ラベル不可、区切り文字は `.` `。` `．` `｡`）」「ASCII 化後 255 文字以内」「正規表現（変換前の文字列に適用）に一致」のすべてを満たすこと。nameprep は stringprep クレート（RFC 3491）を使う |
 | `@Pattern`（パスワード） | 先読みを使うため Rust の regex では書けない → 同じ意味の判定を手書きする: 英小文字・英大文字・`[0-9]`・`[^a-zA-Z0-9]` をそれぞれ 1 文字以上含み、かつ Java の `.` に一致しない行終端文字（`\n` `\r` `\u0085` ` ` ` `）を含まない |
 | `@Min` / `@Max` / `@NotNull` | null のときは `@NotNull` 以外は評価しない |
 

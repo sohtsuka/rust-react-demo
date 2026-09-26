@@ -1,0 +1,25 @@
+# 全プロファイル共通の設定 (Java 版 application.yml 相当)。
+# プロファイル別の設定 (application-{profile}.toml) → 環境変数 の順に上書きされる。
+
+[server]
+port = 8080
+
+[db]
+url = "postgres://localhost:5433/appdb"
+username = "appuser"
+password = "apppassword"
+
+[session]
+# アイドルタイムアウト (秒)
+timeout = 1800
+cookie_secure = true
+
+[security]
+# pepper は既定値なし (本番は環境変数 APP_PEPPER が必須)
+
+[migration]
+# testdata/ (開発用初期データ) を適用するか
+apply_testdata = false
+
+[logging]
+filter = "info"
