@@ -60,6 +60,8 @@ pub struct AppConfig {
     pub db: DbConfig,
     pub session: SessionConfig,
     pub pepper: String,
+    /// アプリの手前にある信頼できるリバースプロキシの段数。0 = X-Forwarded-For を信用しない
+    pub trusted_proxy_count: usize,
     /// Accept-Language が無い / 日英以外のときに使う言語
     pub default_locale: Locale,
     pub apply_testdata: bool,
@@ -120,6 +122,7 @@ struct SessionLayer {
 #[serde(deny_unknown_fields)]
 struct SecurityLayer {
     pepper: Option<String>,
+    trusted_proxy_count: Option<usize>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -160,6 +163,10 @@ impl Layer {
         set(&mut self.session.timeout, other.session.timeout);
         set(&mut self.session.cookie_secure, other.session.cookie_secure);
         set(&mut self.security.pepper, other.security.pepper);
+        set(
+            &mut self.security.trusted_proxy_count,
+            other.security.trusted_proxy_count,
+        );
         set(&mut self.migration.apply_testdata, other.migration.apply_testdata);
         set(&mut self.logging.filter, other.logging.filter);
     }
@@ -200,6 +207,7 @@ impl AppConfig {
             },
             security: SecurityLayer {
                 pepper: env("APP_PEPPER"),
+                trusted_proxy_count: parse_env("TRUSTED_PROXY_COUNT", env("TRUSTED_PROXY_COUNT"))?,
             },
             migration: MigrationLayer::default(),
             logging: LoggingLayer {
@@ -236,6 +244,7 @@ impl AppConfig {
                 cookie_secure: required(layer.session.cookie_secure, "session.cookie_secure")?,
             },
             pepper: required(layer.security.pepper, "security.pepper (環境変数 APP_PEPPER)")?,
+            trusted_proxy_count: required(layer.security.trusted_proxy_count, "security.trusted_proxy_count")?,
             default_locale,
             apply_testdata: required(layer.migration.apply_testdata, "migration.apply_testdata")?,
             log_filter: required(layer.logging.filter, "logging.filter")?,
@@ -272,6 +281,7 @@ mod tests {
                     cookie_secure: false,
                 },
                 pepper: "dev-pepper-change-in-production".into(),
+                trusted_proxy_count: 0,
                 default_locale: Locale::Ja,
                 apply_testdata: true,
                 log_filter: "info,app=debug,sqlx=debug,tower_http=debug".into(),
@@ -325,6 +335,7 @@ mod tests {
                 ("SESSION_TIMEOUT", "60"),
                 ("SESSION_COOKIE_SECURE", "true"),
                 ("APP_PEPPER", "env-pepper"),
+                ("TRUSTED_PROXY_COUNT", "2"),
                 ("APP_DEFAULT_LOCALE", "en"),
                 ("RUST_LOG", "debug"),
             ],
@@ -348,6 +359,7 @@ mod tests {
             }
         );
         assert_eq!(config.pepper, "env-pepper");
+        assert_eq!(config.trusted_proxy_count, 2);
         assert_eq!(config.default_locale, Locale::En);
         assert_eq!(config.log_filter, "debug");
     }
@@ -365,6 +377,7 @@ mod tests {
             ("SERVER_PORT", "http"),
             ("SESSION_TIMEOUT", "30m"),
             ("SESSION_COOKIE_SECURE", "yes"),
+            ("TRUSTED_PROXY_COUNT", "many"),
             ("APP_DEFAULT_LOCALE", "fr"),
         ] {
             assert_eq!(
@@ -395,7 +408,7 @@ mod tests {
     #[test]
     fn each_missing_value_is_reported() {
         type Clear = fn(&mut Layer);
-        let cases: [(Clear, &str); 9] = [
+        let cases: [(Clear, &str); 10] = [
             (|l| l.server.port = None, "server.port"),
             (|l| l.db.url = None, "db.url"),
             (|l| l.db.username = None, "db.username"),
@@ -403,6 +416,10 @@ mod tests {
             (|l| l.session.timeout = None, "session.timeout"),
             (|l| l.session.cookie_secure = None, "session.cookie_secure"),
             (|l| l.security.pepper = None, "security.pepper (環境変数 APP_PEPPER)"),
+            (
+                |l| l.security.trusted_proxy_count = None,
+                "security.trusted_proxy_count",
+            ),
             (|l| l.migration.apply_testdata = None, "migration.apply_testdata"),
             (|l| l.logging.filter = None, "logging.filter"),
         ];

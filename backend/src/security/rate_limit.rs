@@ -2,7 +2,7 @@
 //! ミドルウェアは `web::rate_limit`。
 //!
 //! IP アドレスごとに 1 分あたり 60 リクエスト。60 回分まで連続で受け付け、1 秒に 1 回分ずつ回復する
-//! (Bucket4j の greedy refill と同じ)。IP は X-Forwarded-For の先頭要素を無条件に信用する (Java 版と同じ)。
+//! (Bucket4j の greedy refill と同じ)。IP の決め方は `client_ip` を参照 (Java 版と同じ)。
 //! 記録する IP の数に上限は無い (Java 版と同じ)。
 
 use std::net::SocketAddr;
@@ -46,15 +46,31 @@ impl<C: Clock> LoginRateLimiter<C> {
     }
 }
 
-/// クライアントの IP。X-Forwarded-For があればその先頭要素、無ければ (空白だけでも) 接続元アドレス。
-pub fn client_ip(headers: &HeaderMap, remote: Option<SocketAddr>) -> String {
+/// レート制限のキーにするクライアントの IP。
+///
+/// 信頼できるプロキシが N 段あるとき、X-Forwarded-For の右から N 番目が本来のクライアントになる
+/// (各プロキシが自分の受信元を右に追記していくため)。攻撃者が前方に足した値はその左側に残るので
+/// 無視される。`trusted_proxy_count` が 0 のとき、段数が足りないとき、選んだ要素が空のときは
+/// X-Forwarded-For を信用せず接続元アドレスを使う。
+pub fn client_ip(headers: &HeaderMap, remote: Option<SocketAddr>, trusted_proxy_count: usize) -> String {
+    let remote_ip = || remote.map(|addr| addr.ip().to_string()).unwrap_or_default();
+    if trusted_proxy_count == 0 {
+        return remote_ip();
+    }
     let forwarded = headers
         .get("X-Forwarded-For")
         .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
         .filter(|value| !value.trim().is_empty());
-    match forwarded {
-        Some(value) => value.split(',').next().unwrap_or_default().trim().to_owned(),
-        None => remote.map(|addr| addr.ip().to_string()).unwrap_or_default(),
+    let Some(value) = forwarded else {
+        return remote_ip();
+    };
+    let entries: Vec<&str> = value.split(',').collect();
+    let Some(index) = entries.len().checked_sub(trusted_proxy_count) else {
+        return remote_ip();
+    };
+    match entries[index].trim() {
+        "" => remote_ip(),
+        client_ip => client_ip.to_owned(),
     }
 }
 
@@ -94,16 +110,48 @@ mod tests {
     }
 
     #[test]
-    fn client_ip_prefers_first_forwarded_address() {
+    fn client_ip_ignores_forwarded_header_without_trusted_proxy() {
         let remote: SocketAddr = "192.168.1.100:5000".parse().unwrap();
         let mut headers = HeaderMap::new();
-        assert_eq!(client_ip(&headers, Some(remote)), "192.168.1.100");
-        assert_eq!(client_ip(&headers, None), "");
-        headers.insert("X-Forwarded-For", HeaderValue::from_static("203.0.113.1, 203.0.113.2"));
-        assert_eq!(client_ip(&headers, Some(remote)), "203.0.113.1");
+        assert_eq!(client_ip(&headers, Some(remote), 0), "192.168.1.100");
+        assert_eq!(client_ip(&headers, None, 0), "");
+        // 攻撃者が付けた X-Forwarded-For は無視され、接続元のままなのでキーを分散できない
+        headers.insert("X-Forwarded-For", HeaderValue::from_static("203.0.113.1"));
+        assert_eq!(client_ip(&headers, Some(remote), 0), "192.168.1.100");
+    }
+
+    #[test]
+    fn client_ip_takes_nth_entry_from_right_when_proxied() {
+        let remote: SocketAddr = "192.168.1.100:5000".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        // 1 段: 右から 1 番目 (プロキシが追記した本物)。前方の偽装値は無視される
+        headers.insert("X-Forwarded-For", HeaderValue::from_static("10.9.9.9, 203.0.113.9"));
+        assert_eq!(client_ip(&headers, Some(remote), 1), "203.0.113.9");
+        // 2 段: 右から 2 番目
+        headers.insert(
+            "X-Forwarded-For",
+            HeaderValue::from_static("10.9.9.9, 203.0.113.5, 192.168.10.1"),
+        );
+        assert_eq!(client_ip(&headers, Some(remote), 2), "203.0.113.5");
+        assert_eq!(client_ip(&headers, Some(remote), 1), "192.168.10.1");
+    }
+
+    #[test]
+    fn client_ip_falls_back_to_remote_when_forwarded_is_unusable() {
+        let remote: SocketAddr = "192.168.1.100:5000".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        // ヘッダーが無い
+        assert_eq!(client_ip(&headers, Some(remote), 1), "192.168.1.100");
+        // 空白だけ
         headers.insert("X-Forwarded-For", HeaderValue::from_static("   "));
-        assert_eq!(client_ip(&headers, Some(remote)), "192.168.1.100");
+        assert_eq!(client_ip(&headers, Some(remote), 1), "192.168.1.100");
+        // 段数が足りない (1 要素しかないのに 2 段を期待)
+        headers.insert("X-Forwarded-For", HeaderValue::from_static("203.0.113.1"));
+        assert_eq!(client_ip(&headers, Some(remote), 2), "192.168.1.100");
+        // 選んだ要素が空
         headers.insert("X-Forwarded-For", HeaderValue::from_static(" , 203.0.113.9"));
-        assert_eq!(client_ip(&headers, Some(remote)), "");
+        assert_eq!(client_ip(&headers, Some(remote), 2), "192.168.1.100");
+        // 接続元も無い場合は空文字
+        assert_eq!(client_ip(&headers, None, 2), "");
     }
 }

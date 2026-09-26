@@ -14,7 +14,8 @@ use crate::web::client_addr::remote_addr;
 /// 超過したら 429 (Content-Type は charset 付き)。
 pub async fn rate_limit(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let (request, remote) = remote_addr(request).await;
-    if state.rate_limiter.try_acquire(&client_ip(request.headers(), remote)) {
+    let ip = client_ip(request.headers(), remote, state.config.trusted_proxy_count);
+    if state.rate_limiter.try_acquire(&ip) {
         return next.run(request).await;
     }
     json_error_with_charset(

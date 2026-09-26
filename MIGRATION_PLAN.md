@@ -354,7 +354,7 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 | 7 | `size=0` → `totalPages = 2147483647` | |
 | 8 | `UpdateUserRequest.email = ""` は検証を通り、空文字で更新される | |
 | 9 | ユーザー名 / メールの重複チェックと INSERT の間の競合 → 一意制約違反で 500 | |
-| 10 | X-Forwarded-For を無条件に信用する。レート制限の Map は増え続ける | |
+| 10 | ~~X-Forwarded-For を無条件に信用する~~ → **両版で修正済み**: 信頼プロキシ段数 `trusted_proxy_count`（既定 0 = XFF を信用しない）を設定し、XFF の右から N 番目を使う。レート制限の Map は増え続ける（未修正） | 修正済み |
 | 11 | 再起動時、RUNNING のジョブは RUNNING のまま残る | |
 | 12 | CSP / Permissions-Policy は付けない、HSTS は HTTPS のときだけ | |
 | 13 | ログイン時に CSRF トークンを作り直さない | |

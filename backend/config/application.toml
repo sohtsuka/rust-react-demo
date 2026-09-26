@@ -16,6 +16,10 @@ cookie_secure = true
 
 [security]
 # pepper は既定値なし (本番は環境変数 APP_PEPPER が必須)
+# アプリの手前にある信頼できるリバースプロキシの段数。
+# 0 = プロキシ無し (X-Forwarded-For を信用しない)。N 段のときは XFF の右から N 番目を
+# クライアント IP として使うため、攻撃者が前方に足した値ではレート制限を迂回できない。
+trusted_proxy_count = 0
 
 [migration]
 # testdata/ (開発用初期データ) を適用するか
