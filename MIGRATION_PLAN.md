@@ -356,7 +356,7 @@ CSP と Permissions-Policy は仕様書にはあるが**現行コードでは設
 | 9 | ユーザー名 / メールの重複チェックと INSERT の間の競合 → 一意制約違反で 500 | |
 | 10 | ~~X-Forwarded-For を無条件に信用する~~ → **両版で修正済み**: 信頼プロキシ段数 `trusted_proxy_count`（既定 0 = XFF を信用しない）を設定し、XFF の右から N 番目を使う。レート制限の Map は増え続ける（未修正） | 修正済み |
 | 11 | 再起動時、RUNNING のジョブは RUNNING のまま残る | |
-| 12 | CSP / Permissions-Policy は付けない、HSTS は HTTPS のときだけ | |
+| 12 | ~~CSP は付けない~~ → **両版で CSP `default-src 'none'; frame-ancestors 'none'` を追加**（API は JSON しか返さないため）。Permissions-Policy は付けない、HSTS は HTTPS のときだけ | 一部修正 |
 | 13 | ログイン時に CSRF トークンを作り直さない | |
 | 14 | 405 のときは `METHOD_NOT_ALLOWED`（ErrorCode enum には無いコード） | |
 | 15 | Jackson の寛容な型変換（数値→文字列など。§6.4.3）。ただし**序数→enum は両版で拒否するよう修正済み**（Java は `EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS`） | 確認済み / 一部修正 |

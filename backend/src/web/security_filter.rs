@@ -207,6 +207,10 @@ mod tests {
             assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
             assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
             assert_eq!(headers[header::REFERRER_POLICY], "strict-origin-when-cross-origin");
+            assert_eq!(
+                headers[header::CONTENT_SECURITY_POLICY],
+                "default-src 'none'; frame-ancestors 'none'"
+            );
         }
 
         async fn assert_error(response: Response, status: StatusCode, code: &str, content_type: &str) {
