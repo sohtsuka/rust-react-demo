@@ -209,7 +209,9 @@ impl AppConfig {
                 pepper: env("APP_PEPPER"),
                 trusted_proxy_count: parse_env("TRUSTED_PROXY_COUNT", env("TRUSTED_PROXY_COUNT"))?,
             },
-            migration: MigrationLayer::default(),
+            migration: MigrationLayer {
+                apply_testdata: parse_env("APPLY_TESTDATA", env("APPLY_TESTDATA"))?,
+            },
             logging: LoggingLayer {
                 filter: env("RUST_LOG"),
             },
@@ -336,6 +338,7 @@ mod tests {
                 ("SESSION_COOKIE_SECURE", "true"),
                 ("APP_PEPPER", "env-pepper"),
                 ("TRUSTED_PROXY_COUNT", "2"),
+                ("APPLY_TESTDATA", "true"),
                 ("APP_DEFAULT_LOCALE", "en"),
                 ("RUST_LOG", "debug"),
             ],
@@ -360,6 +363,7 @@ mod tests {
         );
         assert_eq!(config.pepper, "env-pepper");
         assert_eq!(config.trusted_proxy_count, 2);
+        assert!(config.apply_testdata);
         assert_eq!(config.default_locale, Locale::En);
         assert_eq!(config.log_filter, "debug");
     }
@@ -378,6 +382,7 @@ mod tests {
             ("SESSION_TIMEOUT", "30m"),
             ("SESSION_COOKIE_SECURE", "yes"),
             ("TRUSTED_PROXY_COUNT", "many"),
+            ("APPLY_TESTDATA", "sometimes"),
             ("APP_DEFAULT_LOCALE", "fr"),
         ] {
             assert_eq!(
