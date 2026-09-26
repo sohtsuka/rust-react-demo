@@ -3,7 +3,7 @@
 `spring-react-demo/backend`（Java 25 / Spring Boot 4 / MyBatis）を Rust で書き直し、`rust-react-demo/` に React フロントエンドと合わせた独立リポジトリとして構成するための計画。
 
 - 作成日: 2026-09-26
-- 進捗: Phase 0〜6 完了（2026-09-26）
+- 進捗: Phase 0〜7 完了（2026-09-26）。残りは GitHub 上での CI の確認とブランチ保護の設定（リポジトリの push 後）
 - 移行元: `spring-react-demo/`（backend 約 2,000 行、テスト 16 クラス）
 - 移行先: `rust-react-demo/`
 
