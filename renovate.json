@@ -11,10 +11,129 @@
     },
     {
       "matchManagers": [
-        "npm",
-        "pnpm"
+        "npm"
       ],
       "minimumReleaseAge": "7 days"
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "pinDigests": true,
+      "minimumReleaseAge": "7 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required",
+      "internalChecksFilter": "strict"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action",
+        "workflow"
+      ],
+      "minimumReleaseAge": "7 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required",
+      "internalChecksFilter": "strict"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "frontend/package.json"
+      ],
+      "matchDepTypes": [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "frontend non-major dependencies",
+      "groupSlug": "frontend-non-major"
+    },
+    {
+      "matchManagers": [
+        "docker-compose",
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "postgres",
+        "docker.io/library/postgres"
+      ],
+      "groupName": "PostgreSQL container images",
+      "groupSlug": "postgres-images"
+    },
+    {
+      "description": "Keep Node.js on approved Node.js 26 LTS; change only after an explicit LTS-major upgrade request and official support check.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "node",
+        "library/node",
+        "docker.io/library/node"
+      ],
+      "allowedVersions": "/^26([.-]|$)/"
+    },
+    {
+      "description": "Testcontainers with_tag accepts a tag only.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        "backend/tests/common/mod.rs"
+      ],
+      "pinDigests": false
     }
+  ],
+  "rebaseWhen": "behind-base-branch",
+  "prConcurrentLimit": 10,
+  "vulnerabilityAlerts": {
+    "description": "Security fixes are not held back by the normal PR limits or release-age wait.",
+    "labels": [
+      "security"
+    ],
+    "prConcurrentLimit": 0,
+    "prHourlyLimit": 0,
+    "minimumReleaseAge": null
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^backend\\/scripts\\/sqlx-prepare\\.sh$/"
+      ],
+      "matchStrings": [
+        "docker.io/library/postgres:(?<currentValue>\\d+\\.\\d+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "docker.io/library/postgres",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^backend\\/tests\\/common\\/mod\\.rs$/"
+      ],
+      "matchStrings": [
+        "Postgres::default\\(\\)\\s*\\.with_tag\\(\"(?<currentValue>\\d+\\.\\d+)\"\\)"
+      ],
+      "depNameTemplate": "postgres",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/__fixtures__/**",
+    "**/.mise/locks/**",
+    "**/.config/mise/locks/**"
   ]
 }

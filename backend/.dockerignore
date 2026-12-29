@@ -1,1 +1,3 @@
 target
+# Use the toolchain bundled in the pinned Rust builder without IDE components.
+rust-toolchain.toml

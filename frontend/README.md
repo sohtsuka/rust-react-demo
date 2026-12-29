@@ -4,15 +4,24 @@ Vite + React + TypeScript による SPA フロントエンドです。
 
 ## 前提条件
 
-- Node.js 24.x (LTS)
-- pnpm 10.x
+- Node.js 26.x (LTS)
+- pnpm 12.30.1 (`package.json` で固定)
 - バックエンド (`http://localhost:8080`) が起動していること (API 通信時)
 
 ## セットアップ
 
 ```bash
-pnpm install
+npm install --global "$(node -p 'require("./package.json").packageManager')"
+pnpm install --frozen-lockfile
 ```
+
+依存更新は Renovate と同じく公開から 7 日以上経過した GA 版を対象とします。
+`pnpm-workspace.yaml` の `minimumReleaseAge` でもこの制約を適用しています。
+TypeScript はビルド (`tsc -b`) に 7.x (`@typescript/native` エイリアス) を使用します。
+TypeScript 7.0 には JS API がないため、`typescript` という名前には Microsoft 公式の互換パッケージ
+`@typescript/typescript6` を割り当て、TS API を使うツール (StrykerJS、エディタ) は 6.0 を使います。
+Lint は oxlint の型情報付きモード (`oxlint-tsgolint`) で行い、設定は `.oxlintrc.json` にあります。
+`@types/node` は実行環境と同じ 26 系を使用します。
 
 ## 開発サーバー起動
 
@@ -36,6 +45,12 @@ pnpm build
 ### ユニット・コンポーネントテスト (Vitest)
 
 ```bash
+# 型情報を使った静的解析
+pnpm lint
+
+# ミューテーションテスト (週次 CI と同じ設定)
+pnpm mutation
+
 # 通常実行
 pnpm test
 
@@ -67,12 +82,12 @@ pnpm e2e:ui
 
 ```
 src/
-├── api/            API クライアント関数 (axios ラッパー)
+├── api/            API クライアント関数 (fetch ラッパー)
 ├── components/
 │   ├── ui/         shadcn/ui コンポーネント
 │   └── common/     ProtectedRoute, RoleProtectedRoute, Layout
 ├── hooks/          カスタムフック (useAuth, useToast)
-├── lib/            axios インスタンス, QueryClient, utils
+├── lib/            fetch ラッパーと HttpError, QueryClient, utils
 ├── pages/          ページコンポーネント
 │   ├── admin/      管理者画面 (ADMIN ロール専用)
 │   └── manager/    マネージャー画面 (ADMIN / MANAGER ロール)

@@ -6,22 +6,24 @@ This repository contains a Rust (axum + sqlx) API in `backend/` and a Vite React
 
 ## Build, Test, and Development Commands
 
-- `nix develop`: enter the dev shell (Rust toolchain from `backend/rust-toolchain.toml`, cargo-llvm-cov, cargo-deny, cargo-audit, Node 24, pnpm 10, PostgreSQL client).
+- `nix develop`: enter the dev shell (Rust toolchain from `backend/rust-toolchain.toml`, cargo-llvm-cov, cargo-deny, cargo-audit, Node 26, pnpm 12, PostgreSQL client).
 - `podman-compose up -d` or `docker compose up -d`: start the local PostgreSQL service from the repository root.
 - `cd backend && APP_PROFILE=dev cargo run --bin app`: run the API on `localhost:8080`.
 - `cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo cov && cargo deny check && cargo audit`: run backend CI.
 - `cd backend && ./scripts/sqlx-prepare.sh`: regenerate `.sqlx/` after changing SQL.
-- `cd frontend && pnpm install --frozen-lockfile`, `pnpm dev`, `pnpm build`, `pnpm lint && pnpm test`, `pnpm e2e`: frontend as before.
+- `cd frontend && pnpm install --frozen-lockfile`, `pnpm dev`, `pnpm build`, `pnpm lint && pnpm test`, `pnpm e2e`: run frontend checks. Use Node.js 26 LTS and the pnpm version pinned in `package.json`.
+- `cd frontend && pnpm mutation`: run StrykerJS locally. CI also runs it weekly.
+- `docker compose -f compose.prod.yaml up -d --build --wait`: check the production stack at `https://localhost:9443` using a self-signed certificate and development credentials.
 
 ## Coding Style & Naming Conventions
 
 Backend uses Rust 2024 edition, `rustfmt` (120 columns) and `clippy -D warnings` with the extra lints configured in `backend/Cargo.toml`. Services and repositories are traits with `*Impl` / `Pg*` implementations so tests can substitute fakes. Keep `util` free of dependencies on other modules; HTTP middleware and extractors belong in `web`. `tests/architecture.rs` enforces the layer rules and forbids module cycles.
 
-Frontend uses TypeScript, React 19, ESLint, and pnpm. Use PascalCase for React components and pages, camelCase for functions and hooks, and keep shadcn-style UI primitives in `src/components/ui`.
+Frontend uses TypeScript, React 19, oxlint, and pnpm. Use PascalCase for React components and pages, camelCase for functions and hooks, and keep shadcn-style UI primitives in `src/components/ui`.
 
 ## Testing Guidelines
 
-Backend coverage is enforced at 100% for lines and regions (`cargo cov`); `src/main.rs`, `src/bin/` and `src/test_support/` are excluded. Unit tests use the in-memory fakes in `src/test_support/`; DB integration tests start PostgreSQL 18.3 with testcontainers (set `DOCKER_HOST` for Podman). In tests, avoid `assert!(matches!(..))` because the unmatched arm counts as an uncovered region. `tests/compat.rs` compares responses with the Java version when `COMPAT_JAVA_URL` and `COMPAT_RUST_URL` are set. Frontend tests use Vitest, Testing Library, MSW, and Playwright.
+Backend coverage is enforced at 100% for lines and regions (`cargo cov`); `src/main.rs`, `src/bin/` and `src/test_support/` are excluded. Unit tests use the in-memory fakes in `src/test_support/`; DB integration tests start PostgreSQL 18.7 with testcontainers (set `DOCKER_HOST` for Podman). In tests, avoid `assert!(matches!(..))` because the unmatched arm counts as an uncovered region. `tests/compat.rs` compares responses with the Java version when `COMPAT_JAVA_URL` and `COMPAT_RUST_URL` are set. Frontend tests use Vitest, Testing Library, MSW, and Playwright.
 
 ## Commit & Pull Request Guidelines
 
@@ -30,3 +32,5 @@ Use concise imperative subjects, often with Conventional Commit prefixes such as
 ## Security & Configuration Tips
 
 Do not commit secrets. Dev defaults are in `backend/config/application-dev.toml`; production must set `APP_PEPPER` (the server refuses to start without it) and override database credentials. Behaviour that differs from Java on purpose is listed in `MIGRATION_PLAN.md` (known differences D1–D3).
+
+Renovate uses the GitHub App configured with the repository variable `RENOVATE_APP_CLIENT_ID` and secret `RENOVATE_APP_PRIVATE_KEY`. Keep the deployment and validation versions in sync.

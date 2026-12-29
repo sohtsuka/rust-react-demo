@@ -3,28 +3,17 @@
 # 設定 (config/*.toml) とマイグレーション (migrations/, testdata/) はコンパイル時に
 # バイナリへ埋め込まれるため、実行イメージには配置しない。
 
-FROM docker.io/library/rust:1.98.1-slim AS build
+FROM docker.io/library/rust:1.98.1-slim@sha256:4cd829461bd5c4d511c32e269da9cb8929223b666519d8004e35fc8d1d771ab7 AS build
 WORKDIR /build
 # DB に接続せずにビルドするため .sqlx/ のクエリ情報を使う
 ENV SQLX_OFFLINE=true
 
 COPY . .
-RUN cargo build --release --locked --bin app
+RUN cargo build --release --locked --bin app --bin healthcheck
 
-FROM docker.io/library/debian:bookworm-slim
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 WORKDIR /app
-
-# TLS は rustls を使うため OpenSSL は不要。証明書と、healthcheck 用の curl だけ入れる
-# (このイメージの /bin/sh は dash で bash の /dev/tcp が使えないため)
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# root では動かさない
-RUN groupadd --system --gid 10001 app \
-    && useradd --system --uid 10001 --gid app --no-create-home app
-USER 10001:10001
-
+COPY --from=build /build/target/release/healthcheck healthcheck
 COPY --from=build /build/target/release/app app
 
 EXPOSE 8080

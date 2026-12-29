@@ -90,7 +90,7 @@ cargo audit
 | 種類 | 場所 | 方法 |
 |---|---|---|
 | 単体テスト | `src/**` の `#[cfg(test)]` | 偽物の Repository (`src/test_support/`) を使う |
-| DB の結合テスト | `tests/db.rs`, `tests/repository_*.rs`, `tests/service_integration.rs`, `tests/api.rs` ほか | testcontainers で PostgreSQL 18.3 を起動 |
+| DB の結合テスト | `tests/db.rs`, `tests/repository_*.rs`, `tests/service_integration.rs`, `tests/api.rs` ほか | testcontainers で PostgreSQL 18.7 を起動 |
 | アーキテクチャテスト | `tests/architecture.rs` | モジュール間の依存方向と循環を検査 (ArchUnit の置き換え) |
 | 差分テスト | `tests/compat.rs` | Java 版と Rust 版に同じリクエストを送って応答を比べる (環境変数が無ければスキップ) |
 

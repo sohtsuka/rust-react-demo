@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use chrono::NaiveDateTime;
+use time::PlainDateTime;
 use tokio::sync::OnceCell;
 
 use crate::exception::AppError;
@@ -87,7 +87,7 @@ impl AuthManager {
 }
 
 /// `CustomUserDetails#isAccountNonLocked` の否定: ロック期限が現在時刻より前でなければロック中。
-pub fn is_locked(user: &User, now: NaiveDateTime) -> bool {
+pub fn is_locked(user: &User, now: PlainDateTime) -> bool {
     user.locked_until.is_some_and(|until| until >= now)
 }
 
@@ -129,7 +129,7 @@ pub fn require_any_role(user: &CurrentUser, roles: &[UserRole]) -> Result<(), Ap
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeDelta;
+    use time::Duration;
 
     use super::*;
     use crate::test_support::fixtures::user;
@@ -139,11 +139,11 @@ mod tests {
         let now = json_time::now_local();
         let mut u = user("u", UserRole::User);
         assert!(!is_locked(&u, now));
-        u.locked_until = Some(now - TimeDelta::minutes(1));
+        u.locked_until = Some(now - Duration::minutes(1));
         assert!(!is_locked(&u, now));
         u.locked_until = Some(now);
         assert!(is_locked(&u, now));
-        u.locked_until = Some(now + TimeDelta::minutes(30));
+        u.locked_until = Some(now + Duration::minutes(30));
         assert!(is_locked(&u, now));
     }
 
@@ -201,7 +201,7 @@ mod tests {
         #[tokio::test]
         async fn locked_is_checked_before_password_and_enabled() {
             let store = store_with(|u| {
-                u.locked_until = Some(json_time::now_local() + TimeDelta::minutes(30));
+                u.locked_until = Some(json_time::now_local() + Duration::minutes(30));
                 u.enabled = false;
             });
             for password in ["Password1!", "wrong"] {
@@ -221,7 +221,7 @@ mod tests {
 
         #[tokio::test]
         async fn expired_lock_does_not_block() {
-            let store = store_with(|u| u.locked_until = Some(json_time::now_local() - TimeDelta::minutes(1)));
+            let store = store_with(|u| u.locked_until = Some(json_time::now_local() - Duration::minutes(1)));
             assert!(manager(&store).authenticate("alice", "Password1!").await.is_ok());
         }
 

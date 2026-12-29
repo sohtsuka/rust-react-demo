@@ -56,8 +56,8 @@ rust-react-demo/
 ├── MIGRATION_PLAN.md          本書
 ├── AGENTS.md                  Rust 向けに書き直す
 ├── webapp-spec.md             Rust 向けに改訂（§9）
-├── compose.yaml               PostgreSQL 18.3（ホストポート 5433）
-├── flake.nix / flake.lock     Rust ツールチェーン + Node 24 + pnpm 10 + PostgreSQL 18
+├── compose.yaml               PostgreSQL 18.7（ホストポート 5433）
+├── flake.nix / flake.lock     Rust ツールチェーン + Node 26 + pnpm 12 + PostgreSQL 18
 ├── renovate.json              cargo マネージャーを有効化
 ├── .github/workflows/
 │   ├── backend.yaml           新規作成（Rust）
@@ -97,9 +97,9 @@ rust-react-demo/
 |---|---|---|
 | 非同期ランタイム | tokio, tokio-util（CancellationToken, TaskTracker） | 仮想スレッド Executor |
 | Web | axum 0.8, tower, tower-http（trace） | Spring MVC |
-| DB | sqlx（postgres, runtime-tokio, tls-rustls, chrono, migrate, macros） | MyBatis + HikariCP + Flyway |
+| DB | sqlx（postgres, runtime-tokio, tls-rustls, time, migrate, macros） | MyBatis + HikariCP + Flyway |
 | JSON | serde, serde_json | Jackson |
-| 日時 | chrono, iana-time-zone | java.time |
+| 日時 | time, iana-time-zone | java.time |
 | バリデーション | 自前実装（`util::validation`）＋ regex, stringprep, idna（Email の IDN 判定） | Hibernate Validator |
 | リクエスト本文の読み取り | 自前実装（`util::jackson`。serde_json の RawValue で「キー → 生の値」に読み、項目ごとに Jackson 互換で変換） | Jackson |
 | パスワード | argon2, password-hash, rand, base64 | Bouncy Castle / Argon2PasswordEncoder |
@@ -445,7 +445,7 @@ Java 版を dev プロファイルで起動し、curl で応答を観察した�
 |---|---|---|
 | `controller/*ControllerTest`（@WebMvcTest） | `tests/api_*.rs` または各 controller の `#[cfg(test)]` | `build_app(state)` にモックの Service を注入し、`tower::ServiceExt::oneshot` でリクエストを送る。セッションや CSRF も通した状態で確認する |
 | `service/*ServiceTest`（Mockito） | `service/*` の `#[cfg(test)]` | 偽物の Repository を使う。バッチは tokio の時間を止めて進める（`start_paused`） |
-| `repository/*RepositoryTest`（Testcontainers） | `tests/repository_*.rs` | testcontainers-rs で `postgres:18.3` を起動し、マイグレーションを適用する |
+| `repository/*RepositoryTest`（Testcontainers） | `tests/repository_*.rs` | testcontainers-rs で `postgres:18.7` を起動し、マイグレーションを適用する |
 | `config/SecurityConfig(Integration)Test` | `tests/security_*.rs` | ヘッダー、CSRF、401/403 の形、ミドルウェアの順序 |
 | `exception/GlobalExceptionHandlerTest` | `exception/*` の `#[cfg(test)]` | |
 | `security/*Test` | `security/*` の `#[cfg(test)]` | dev データのハッシュとの照合を含む |
@@ -482,7 +482,7 @@ Rule 7 を満たすため、Phase 5 でモジュールを整理した: `util` �
 
 ### Phase 0: リポジトリの準備
 - `frontend/`、`compose.yaml`（ポート 5433 に変更）、`renovate.json`、frontend / renovate の CI をコピーする
-- `flake.nix`（rust-overlay、cargo-llvm-cov、sqlx-cli、cargo-deny、cargo-audit、nodejs_24、pnpm_10、postgresql_18）
+- `flake.nix`（rust-overlay、cargo-llvm-cov、sqlx-cli、cargo-deny、cargo-audit、nodejs-slim_26、pnpm_12、postgresql_18）
 - `backend/` の雛形（Cargo.toml、rust-toolchain.toml、lint 設定、空の `build_app`）
 - `backend.yaml` の CI 骨格（fmt → clippy → test → llvm-cov → deny/audit）
 

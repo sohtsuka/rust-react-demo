@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use chrono::NaiveDateTime;
+use time::PlainDateTime;
 
 use crate::model::entity::{NewUser, User};
 use crate::repository::{UserRepository, UserStore};
@@ -192,7 +192,7 @@ impl UserRepository for FakeUserStore {
         Ok(())
     }
 
-    async fn lock_account(&mut self, username: &str, locked_until: NaiveDateTime) -> Result<(), sqlx::Error> {
+    async fn lock_account(&mut self, username: &str, locked_until: PlainDateTime) -> Result<(), sqlx::Error> {
         self.record(format!("lock_account({username})"), "lock_account")?;
         self.with(|users| {
             users

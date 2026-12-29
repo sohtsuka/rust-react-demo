@@ -23,7 +23,7 @@ name: prod-check-rust
 
 services:
   postgres:
-    image: docker.io/library/postgres:18.3
+    image: docker.io/library/postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     environment:
       POSTGRES_DB: appdb
       POSTGRES_USER: appuser
@@ -55,9 +55,8 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      # 認証が要るパスなので 401 が返るが、応答があれば起動は済んでいる
-      # (-f を付けないので curl は HTTP ステータスに関係なく成功する)
-      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8080/api/v1/auth/me"]
+      # Distroless にはシェルがないため、専用バイナリで TCP 接続を確認する。
+      test: ["CMD", "/app/healthcheck"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -69,8 +68,8 @@ services:
       # HTTP → HTTPS リダイレクトの行き先ポート。本番 (443 公開) では 443 にする
       HTTPS_PORT: "9443"
     ports:
-      - "9081:80"
-      - "9443:443"
+      - "127.0.0.1:9081:80"
+      - "127.0.0.1:9443:443"
     depends_on:
       backend:
         condition: service_healthy

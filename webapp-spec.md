@@ -38,20 +38,20 @@
 
 | 技術 | バージョン | 用途 |
 |---|---|---|
-| Node.js | 24.x (LTS) | ランタイム・ビルド環境 |
-| pnpm | 10.x | パッケージマネージャー |
-| TypeScript | 5.x | 言語 |
+| Node.js | 26.x (LTS) | ランタイム・ビルド環境 |
+| pnpm | 12.x | パッケージマネージャー |
+| TypeScript | 7.x | 言語 |
 | React | 19.x | UI フレームワーク |
-| Vite | 7.x | ビルドツール・開発サーバー |
+| Vite | 8.x | ビルドツール・開発サーバー |
 | shadcn/ui | latest | UI コンポーネントライブラリ |
 | Tailwind CSS | 4.x | スタイリング (shadcn/ui 依存) |
-| React Router | 7.x | クライアントサイドルーティング |
+| React Router | 8.x | クライアントサイドルーティング |
 | TanStack Query | 5.x | サーバー状態管理・API 通信 |
 | Zod | 4.x | スキーマバリデーション |
 | React Hook Form | 7.x | フォーム管理 |
-| Vitest | 4.x | フロントエンド ユニットテスト |
+| Vitest | 5.x | フロントエンド ユニットテスト |
 | React Testing Library | 16.x | コンポーネントテスト |
-| Playwright | 1.58.x | E2E テスト |
+| Playwright | 1.66.x | E2E テスト |
 
 ### 2.2 バックエンド
 
@@ -62,8 +62,9 @@
 | sqlx | 0.9.x | DB アクセス (生 SQL、コンパイル時検証) とマイグレーション |
 | argon2 | 0.6.x | Argon2id パスワードハッシュ |
 | governor | 0.10.x | レート制限 |
+| time | 0.3.x | 日時処理 |
 | tracing | 0.1.x | ログ |
-| testcontainers-modules | 0.15.x | DB 統合テスト |
+| testcontainers-modules | 0.16.x | DB 統合テスト |
 | cargo-llvm-cov | 0.6.x | 行・リージョンカバレッジ計測 |
 | cargo-deny / cargo-audit | - | 依存クレートの検査 |
 
@@ -535,7 +536,7 @@ OWASP Top 10 および OWASP Application Security Verification Standard (ASVS) �
 ### 8.6 依存ライブラリの脆弱性管理
 
 - バックエンド: `cargo deny check` と `cargo audit` を CI で実行
-- フロントエンド: `pnpm audit` を CI で実行
+- OSV-Scanner で Cargo.lock、pnpm-lock.yaml、コンテナイメージを CI で検査
 
 ---
 
@@ -548,14 +549,14 @@ OWASP Top 10 および OWASP Application Security Verification Standard (ASVS) �
 | ソフトウェア | バージョン |
 |---|---|
 | Rust | 1.98 (`backend/rust-toolchain.toml`) |
-| Node.js | 24.x (LTS) |
-| pnpm | 10.x |
+| Node.js | 26.x (LTS) |
+| pnpm | 12.x |
 | PostgreSQL クライアント | 18.x |
 | Podman または Docker | DB と結合テストに使用 |
 
 ### 9.2 コンテナ構成 (`compose.yaml`)
 
-PostgreSQL 18.3。Java 版 (5432) と同時に起動できるよう、ホストのポートは **5433**。
+PostgreSQL 18.7。Java 版 (5432) と同時に起動できるよう、ホストのポートは **5433**。
 
 ### 9.3 プロファイル (`APP_PROFILE`)
 
@@ -590,7 +591,7 @@ APP_PROFILE=dev cargo run --bin app
 
 # 3. フロントエンド起動
 cd ../frontend
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
@@ -617,8 +618,9 @@ pnpm dev
 
 ```yaml
 # pnpm-workspace.yaml
-ignoredBuiltDependencies:
-  - esbuild
+allowBuilds:
+  esbuild: true
+  msw: true
 
 minimumReleaseAge: 10080
 ```
@@ -676,7 +678,7 @@ backend/
 ```
 
 - Controller・Service の単体テストは、メモリ上で動く偽物の Repository (任意の操作を失敗させられる) を使う
-- DB を使うテストは testcontainers で PostgreSQL 18.3 を起動する (Podman の場合は `DOCKER_HOST` にソケットを指定)
+- DB を使うテストは testcontainers で PostgreSQL 18.7 を起動する (Podman の場合は `DOCKER_HOST` にソケットを指定)
 
 ### 10.3 フロントエンド テスト構成
 

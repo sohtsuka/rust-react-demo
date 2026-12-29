@@ -108,12 +108,15 @@ async fn current_timestamp_uses_local_time_zone() {
     // Java 版と同様、DB の CURRENT_TIMESTAMP とアプリの LocalDateTime.now() が同じタイムゾーンになる
     let test_db = common::start_postgres().await;
     let pool = db::connect(&test_db.config).await.unwrap();
-    let db_now: chrono::NaiveDateTime = sqlx::query_scalar("SELECT CURRENT_TIMESTAMP::timestamp")
+    let db_now: time::PlainDateTime = sqlx::query_scalar("SELECT CURRENT_TIMESTAMP::timestamp")
         .fetch_one(&pool)
         .await
         .unwrap();
     let app_now = app::util::json_time::now_local();
-    assert!((app_now - db_now).num_seconds().abs() < 60, "db={db_now} app={app_now}");
+    assert!(
+        (app_now - db_now).whole_seconds().abs() < 60,
+        "db={db_now} app={app_now}"
+    );
 }
 
 #[tokio::test]

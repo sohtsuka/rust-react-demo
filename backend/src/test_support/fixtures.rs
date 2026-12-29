@@ -1,14 +1,11 @@
-use chrono::NaiveDate;
+use time::macros::datetime;
 
 use crate::model::entity::User;
 use crate::model::enums::UserRole;
 
 /// テスト用のユーザー (id は 0、パスワードは照合できない値)。
 pub fn user(username: &str, role: UserRole) -> User {
-    let at = NaiveDate::from_ymd_opt(2026, 4, 25)
-        .unwrap()
-        .and_hms_micro_opt(10, 0, 0, 120_000)
-        .unwrap();
+    let at = datetime!(2026-04-25 10:00:00.120000);
     User {
         id: 0,
         username: username.to_owned(),

@@ -116,16 +116,13 @@ pub fn session_cookie(id: &str, secure: bool) -> HeaderValue {
 
 #[cfg(test)]
 mod tests {
-    use chrono::NaiveDate;
+    use time::macros::datetime;
 
     use super::*;
     use crate::model::enums::UserRole;
 
     fn user() -> User {
-        let at = NaiveDate::from_ymd_opt(2026, 1, 1)
-            .unwrap()
-            .and_hms_opt(0, 0, 0)
-            .unwrap();
+        let at = datetime!(2026-01-01 00:00:00.000000);
         User {
             id: 1,
             username: "admin".into(),

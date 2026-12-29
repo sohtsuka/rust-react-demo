@@ -1,0 +1,51 @@
+name: Nix development shell
+
+on:
+  push:
+    branches: [main]
+    paths: [flake.nix, flake.lock, backend/rust-toolchain.toml, .github/workflows/nix.yaml]
+  pull_request:
+    branches: [main]
+    paths: [flake.nix, flake.lock, backend/rust-toolchain.toml, .github/workflows/nix.yaml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check flake and development tools
+        env:
+          NIX_IMAGE: docker.io/nixos/nix:2.36.1@sha256:c6d705b3a31501522d4492c4c136d785618a593ea0f30a6be1cbf3e5d8e0fc90
+          NIX_CONFIG: |
+            experimental-features = nix-command flakes
+            sandbox = false
+        run: |
+          mkdir "$RUNNER_TEMP/source"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/source"
+          docker run --rm -i -e NIX_CONFIG -v "$RUNNER_TEMP/source:/src:ro" -w /src "$NIX_IMAGE" bash -eu <<'CHECK'
+          nix flake check --no-build --no-update-lock-file
+          nix develop --no-update-lock-file -c bash -euc '
+            for tool in rustc cargo node pnpm psql cargo-llvm-cov cargo-deny cargo-audit sqlx; do
+              [[ $(command -v "$tool") == /nix/store/* ]]
+              command -v "$tool"
+            done
+            rustc -V
+            cargo -V
+            cargo llvm-cov --version
+            cargo deny --version
+            cargo audit --version
+            sqlx --version
+            node -v | grep "^v26\."
+            pnpm -v | grep "^12\."
+            psql --version | grep " 18\."
+            cd backend
+            cargo fmt --check
+          '
+          CHECK

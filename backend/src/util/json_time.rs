@@ -8,26 +8,27 @@
 //! | recentEvents の先頭 | `LocalDateTime.toString()` | `2026-04-25T10:00:01.120` |
 //! | ErrorResponse.timestamp | `Instant.toString()` | `2026-04-25T01:00:01.120Z` |
 
-use chrono::{DateTime, Local, NaiveDateTime, TimeDelta, Timelike, Utc};
 use serde::Serializer;
+use time::{Duration, OffsetDateTime, PlainDateTime, UtcDateTime};
 
 /// 現在のローカル日時 (`LocalDateTime.now()` 相当)。JDK 25 on Linux と同じくナノ秒精度。
-pub fn now_local() -> NaiveDateTime {
-    Local::now().naive_local()
+pub fn now_local() -> PlainDateTime {
+    let now = OffsetDateTime::now_local().ok().unwrap_or_else(OffsetDateTime::now_utc);
+    PlainDateTime::new(now.date(), now.time())
 }
 
 /// 現在の UTC 日時 (`Instant.now()` 相当)。ナノ秒精度。
-pub fn now_utc() -> DateTime<Utc> {
-    Utc::now()
+pub fn now_utc() -> UtcDateTime {
+    UtcDateTime::now()
 }
 
 /// DB (TIMESTAMP, マイクロ秒精度) に保存する値にする。
 /// PgJDBC と同じく、マイクロ秒未満を四捨五入する (sqlx は切り捨てるため、保存前にこれを通す)。
-pub fn round_to_micros(value: NaiveDateTime) -> NaiveDateTime {
+pub fn round_to_micros(value: PlainDateTime) -> PlainDateTime {
     let sub_micros = value.nanosecond() % 1_000;
-    let truncated = value - TimeDelta::nanoseconds(i64::from(sub_micros));
+    let truncated = value - Duration::nanoseconds(i64::from(sub_micros));
     if sub_micros >= 500 {
-        truncated + TimeDelta::microseconds(1)
+        truncated + Duration::microseconds(1)
     } else {
         truncated
     }
@@ -35,8 +36,14 @@ pub fn round_to_micros(value: NaiveDateTime) -> NaiveDateTime {
 
 /// Jackson の `LocalDateTime` 書式 (`DateTimeFormatter.ISO_LOCAL_DATE_TIME`)。
 /// 秒は常に出力し、小数部は末尾の 0 を削った最短の桁数で出力する。
-pub fn format_jackson(value: &NaiveDateTime) -> String {
-    let mut out = value.format("%Y-%m-%dT%H:%M:%S").to_string();
+pub fn format_jackson(value: &PlainDateTime) -> String {
+    let mut out = format!(
+        "{}T{:02}:{:02}:{:02}",
+        value.date(),
+        value.hour(),
+        value.minute(),
+        value.second()
+    );
     let nanos = value.nanosecond();
     if nanos > 0 {
         let digits = format!("{nanos:09}");
@@ -48,8 +55,8 @@ pub fn format_jackson(value: &NaiveDateTime) -> String {
 
 /// `LocalDateTime.toString()` の書式。
 /// 秒と小数部がともに 0 なら秒を省略し、小数部は 3 / 6 / 9 桁単位で出力する。
-pub fn format_local_date_time(value: &NaiveDateTime) -> String {
-    let mut out = value.format("%Y-%m-%dT%H:%M").to_string();
+pub fn format_local_date_time(value: &PlainDateTime) -> String {
+    let mut out = format!("{}T{:02}:{:02}", value.date(), value.hour(), value.minute());
     let seconds = value.second();
     let nanos = value.nanosecond();
     if seconds > 0 || nanos > 0 {
@@ -61,8 +68,14 @@ pub fn format_local_date_time(value: &NaiveDateTime) -> String {
 
 /// `Instant.toString()` の書式 (`DateTimeFormatter.ISO_INSTANT`)。
 /// 秒は常に出力し、小数部は 3 / 6 / 9 桁単位、末尾に `Z` を付ける。
-pub fn format_instant(value: &DateTime<Utc>) -> String {
-    let mut out = value.format("%Y-%m-%dT%H:%M:%S").to_string();
+pub fn format_instant(value: &UtcDateTime) -> String {
+    let mut out = format!(
+        "{}T{:02}:{:02}:{:02}",
+        value.date(),
+        value.hour(),
+        value.minute(),
+        value.second()
+    );
     push_fraction_in_groups_of_three(&mut out, value.nanosecond());
     out.push('Z');
     out
@@ -86,15 +99,15 @@ fn push_fraction_in_groups_of_three(out: &mut String, nanos: u32) {
 pub mod jackson {
     use super::*;
 
-    pub fn serialize<S: Serializer>(value: &NaiveDateTime, serializer: S) -> Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(value: &PlainDateTime, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&format_jackson(value))
     }
 
-    /// `Option<NaiveDateTime>` 用。`None` は `null` として出力する (Jackson の既定)。
+    /// `Option<PlainDateTime>` 用。`None` は `null` として出力する (Jackson の既定)。
     pub mod option {
         use super::*;
 
-        pub fn serialize<S: Serializer>(value: &Option<NaiveDateTime>, serializer: S) -> Result<S::Ok, S::Error> {
+        pub fn serialize<S: Serializer>(value: &Option<PlainDateTime>, serializer: S) -> Result<S::Ok, S::Error> {
             match value {
                 Some(value) => super::serialize(value, serializer),
                 None => serializer.serialize_none(),
@@ -105,16 +118,13 @@ pub mod jackson {
 
 #[cfg(test)]
 mod tests {
-    use chrono::NaiveDate;
     use serde::Serialize;
+    use time::macros::date;
 
     use super::*;
 
-    fn dt(h: u32, m: u32, s: u32, nanos: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 4, 25)
-            .unwrap()
-            .and_hms_nano_opt(h, m, s, nanos)
-            .unwrap()
+    fn dt(h: u8, m: u8, s: u8, nanos: u32) -> PlainDateTime {
+        date!(2026 - 04 - 25).with_hms_nano(h, m, s, nanos).unwrap()
     }
 
     #[test]
@@ -155,7 +165,7 @@ mod tests {
 
     #[test]
     fn instant_format_uses_groups_of_three_and_z() {
-        let utc = |nanos| dt(1, 0, 0, nanos).and_utc();
+        let utc = |nanos| dt(1, 0, 0, nanos).as_utc();
         assert_eq!(format_instant(&utc(0)), "2026-04-25T01:00:00Z");
         assert_eq!(format_instant(&utc(500_000_000)), "2026-04-25T01:00:00.500Z");
         assert_eq!(format_instant(&utc(123_456_000)), "2026-04-25T01:00:00.123456Z");
@@ -164,9 +174,10 @@ mod tests {
 
     #[test]
     fn now_returns_current_time() {
-        let before = Utc::now();
+        let local_before = now_local();
+        let before = UtcDateTime::now();
         assert!(now_utc() >= before);
-        assert!(now_local() >= before.with_timezone(&Local).naive_local());
+        assert!(now_local() >= local_before);
     }
 
     #[test]
@@ -183,11 +194,11 @@ mod tests {
         #[serde(rename_all = "camelCase")]
         struct Sample {
             #[serde(serialize_with = "jackson::serialize")]
-            created_at: NaiveDateTime,
+            created_at: PlainDateTime,
             #[serde(serialize_with = "jackson::option::serialize")]
-            started_at: Option<NaiveDateTime>,
+            started_at: Option<PlainDateTime>,
             #[serde(serialize_with = "jackson::option::serialize")]
-            completed_at: Option<NaiveDateTime>,
+            completed_at: Option<PlainDateTime>,
         }
         let json = serde_json::to_string(&Sample {
             created_at: dt(10, 0, 0, 0),

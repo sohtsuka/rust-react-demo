@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
+use time::Duration;
 
 use crate::exception::{AppError, ErrorCode};
 use crate::model::dto::api_response::PagedResponse;
@@ -147,7 +147,7 @@ impl UserService for UserServiceImpl {
             let new_attempts = user.failed_login_attempts + 1;
             repo.increment_failed_login_attempts(username).await?;
             if new_attempts >= MAX_FAILED_ATTEMPTS {
-                let locked_until = json_time::now_local() + TimeDelta::minutes(LOCK_DURATION_MINUTES);
+                let locked_until = json_time::now_local() + Duration::minutes(LOCK_DURATION_MINUTES);
                 repo.lock_account(username, json_time::round_to_micros(locked_until))
                     .await?;
             }
@@ -365,9 +365,7 @@ mod tests {
         let alice = store.user("alice").unwrap();
         assert_eq!(alice.failed_login_attempts, 10);
         let locked_until = alice.locked_until.unwrap();
-        assert!(
-            locked_until >= json_time::round_to_micros(before + TimeDelta::minutes(30)) - TimeDelta::microseconds(1)
-        );
+        assert!(locked_until >= json_time::round_to_micros(before + Duration::minutes(30)) - Duration::microseconds(1));
         assert_eq!(locked_until, json_time::round_to_micros(locked_until));
     }
 

@@ -118,7 +118,7 @@ async fn online_batch_runs_against_database() {
     assert_eq!(job.status, BatchJobStatus::Completed);
     assert_eq!(job.recent_events.len(), 8);
     // DB に保存された日時はマイクロ秒精度
-    assert_eq!(job.started_at.unwrap().and_utc().timestamp_subsec_nanos() % 1_000, 0);
+    assert_eq!(job.started_at.unwrap().nanosecond() % 1_000, 0);
 
     let interrupted = batches
         .start(StartOnlineBatchRequest {

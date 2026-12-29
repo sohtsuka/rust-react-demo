@@ -1,6 +1,6 @@
 use async_trait::async_trait;
-use chrono::NaiveDateTime;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use time::PlainDateTime;
 
 use crate::model::entity::{NewUser, User};
 use crate::model::enums::UserRole;
@@ -32,7 +32,7 @@ pub trait UserRepository: Send {
     async fn update(&mut self, user: &User) -> Result<(), sqlx::Error>;
     async fn delete_by_id(&mut self, id: i64) -> Result<(), sqlx::Error>;
     async fn increment_failed_login_attempts(&mut self, username: &str) -> Result<(), sqlx::Error>;
-    async fn lock_account(&mut self, username: &str, locked_until: NaiveDateTime) -> Result<(), sqlx::Error>;
+    async fn lock_account(&mut self, username: &str, locked_until: PlainDateTime) -> Result<(), sqlx::Error>;
     /// 失敗回数を 0 に戻し、ロックを解除する
     async fn reset_failed_login_attempts(&mut self, username: &str) -> Result<(), sqlx::Error>;
     /// トランザクションを確定する
@@ -206,7 +206,7 @@ impl UserRepository for PgUserRepository {
         .map(drop)
     }
 
-    async fn lock_account(&mut self, username: &str, locked_until: NaiveDateTime) -> Result<(), sqlx::Error> {
+    async fn lock_account(&mut self, username: &str, locked_until: PlainDateTime) -> Result<(), sqlx::Error> {
         sqlx::query!(
             r#"UPDATE users
                SET locked_until = $1,

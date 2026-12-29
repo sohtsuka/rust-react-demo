@@ -7,7 +7,7 @@ mod common;
 use app::model::entity::NewUser;
 use app::model::enums::UserRole;
 use app::repository::{PgUserStore, UserRepository, UserStore};
-use chrono::NaiveDate;
+use time::macros::datetime;
 
 fn new_user(username: &str, email: &str) -> NewUser {
     NewUser {
@@ -157,10 +157,7 @@ async fn failed_login_attempts_lock_and_reset() {
     repo.increment_failed_login_attempts("eve").await.unwrap();
     assert_eq!(repo.find_by_id(id).await.unwrap().unwrap().failed_login_attempts, 2);
 
-    let locked_until = NaiveDate::from_ymd_opt(2026, 9, 26)
-        .unwrap()
-        .and_hms_micro_opt(12, 34, 56, 789_012)
-        .unwrap();
+    let locked_until = datetime!(2026-09-26 12:34:56.789012);
     repo.lock_account("eve", locked_until).await.unwrap();
     assert_eq!(
         repo.find_by_id(id).await.unwrap().unwrap().locked_until,

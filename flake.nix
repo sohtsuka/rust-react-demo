@@ -2,7 +2,7 @@
   description = "Rust+React Codebase";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -30,8 +30,8 @@
               cargo-deny
               cargo-audit
               sqlx-cli
-              (nodejs_24.override { enableNpm = false; })
-              (pnpm_10.override { withNode = false; })
+              nodejs-slim_26
+              pnpm_12
               postgresql_18
             ];
 

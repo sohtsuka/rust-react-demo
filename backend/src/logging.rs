@@ -2,8 +2,9 @@
 
 use std::io::IsTerminal;
 
+use time::macros::format_description;
 use tracing_subscriber::EnvFilter;
-use tracing_subscriber::fmt::time::ChronoLocal;
+use tracing_subscriber::fmt::time::LocalTime;
 
 use crate::config::{AppConfig, Profile};
 
@@ -19,13 +20,13 @@ pub enum LoggingError {
 pub fn init(config: &AppConfig) -> Result<(), LoggingError> {
     let filter = EnvFilter::try_new(&config.log_filter).map_err(|e| LoggingError::Filter(e.to_string()))?;
     let time_format = if config.profile == Profile::Dev {
-        "%H:%M:%S%.3f"
+        format_description!("[hour]:[minute]:[second].[subsecond digits:3]")
     } else {
-        "%Y-%m-%d %H:%M:%S%.3f"
+        format_description!("[year]-[month]-[day] [hour]:[minute]:[second].[subsecond digits:3]")
     };
     tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_timer(ChronoLocal::new(time_format.to_owned()))
+        .with_timer(LocalTime::new(time_format))
         .with_thread_names(true)
         // ファイルやパイプへの出力には色の制御コードを入れない
         .with_ansi(std::io::stdout().is_terminal())

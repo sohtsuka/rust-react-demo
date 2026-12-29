@@ -7,7 +7,7 @@ mod common;
 use app::model::entity::NewOnlineBatchJob;
 use app::model::enums::BatchJobStatus;
 use app::repository::{OnlineBatchJobRepository, PgOnlineBatchJobRepository};
-use chrono::NaiveDate;
+use time::macros::datetime;
 
 fn new_job(job_name: &str) -> NewOnlineBatchJob {
     NewOnlineBatchJob {
@@ -52,10 +52,7 @@ async fn update_changes_progress_fields_only() {
     let repo = PgOnlineBatchJobRepository::new(pool);
     let id = repo.insert(&new_job("進捗更新")).await.unwrap();
     let mut job = repo.find_by_id(id).await.unwrap().unwrap();
-    let at = NaiveDate::from_ymd_opt(2026, 4, 25)
-        .unwrap()
-        .and_hms_micro_opt(10, 0, 1, 500_000)
-        .unwrap();
+    let at = datetime!(2026-04-25 10:00:01.500000);
     job.status = BatchJobStatus::Running;
     job.processed_items = 2;
     job.success_count = 2;

@@ -1,4 +1,4 @@
-use chrono::NaiveDateTime;
+use time::PlainDateTime;
 
 use crate::model::enums::UserRole;
 
@@ -13,9 +13,9 @@ pub struct User {
     pub role: UserRole,
     pub enabled: bool,
     pub failed_login_attempts: i32,
-    pub locked_until: Option<NaiveDateTime>,
-    pub created_at: NaiveDateTime,
-    pub updated_at: NaiveDateTime,
+    pub locked_until: Option<PlainDateTime>,
+    pub created_at: PlainDateTime,
+    pub updated_at: PlainDateTime,
 }
 
 /// INSERT する値 (id・作成日時・更新日時は DB が決める)。

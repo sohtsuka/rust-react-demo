@@ -1,0 +1,82 @@
+name: Security scan
+
+# 依存ライブラリの既知の脆弱性を OSV-Scanner で検査する。
+# 対象は lockfile (backend/Cargo.lock, frontend/pnpm-lock.yaml など) で、間接依存も含む。
+# 結果は SARIF として GitHub の Code scanning (カテゴリ osv-scanner) に登録する。
+# - PR: Code scanning のチェックが、PR で新たに入った脆弱性だけを報告する
+#   (リポジトリ設定の Check runs failure threshold により High 以上で失敗)
+# - main への push と週次: 全件を登録し、新しく公開された脆弱性も拾う
+# サードパーティの Action は使わず、公式リリースのバイナリをハッシュ検証して実行する。
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    # 毎週月曜 18:40 UTC (火曜 03:40 JST)
+    - cron: '40 18 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  OSV_SCANNER_VERSION: v2.7.1
+  OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+
+jobs:
+  osv-scanner:
+    name: OSV-Scanner
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install OSV-Scanner
+        run: |
+          curl -fsSL -o /tmp/osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  /tmp/osv-scanner" | sha256sum --check --strict
+          chmod +x /tmp/osv-scanner
+
+      # 脆弱性が見つかると終了コード 1 を返すが、判定は Code scanning 側で行う。
+      # それ以外の終了コード (スキャン自体の失敗) と、SARIF が出力されない場合はジョブを失敗させる。
+      - name: Scan lockfiles
+        run: |
+          set +e
+          /tmp/osv-scanner scan source --recursive --format sarif --output-file osv-scanner.sarif .
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            echo "::error::OSV-Scanner failed with exit code ${status}"
+            exit "$status"
+          fi
+          test -s osv-scanner.sarif
+
+      - name: Check Code scanning availability
+        id: scanning
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/code-scanning.sh
+
+      - name: Save SARIF when Code scanning is disabled
+        if: steps.scanning.outputs.upload == 'never'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: osv-dependencies
+          path: osv-scanner.sarif
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload SARIF to Code scanning
+        if: steps.scanning.outputs.upload == 'always'
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: osv-scanner.sarif
+          category: osv-scanner

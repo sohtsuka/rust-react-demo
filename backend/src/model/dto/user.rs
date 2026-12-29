@@ -1,5 +1,5 @@
-use chrono::NaiveDateTime;
 use serde::Serialize;
+use time::PlainDateTime;
 
 use crate::model::entity::User;
 use crate::model::enums::UserRole;
@@ -19,9 +19,9 @@ pub struct UserResponse {
     pub role: UserRole,
     pub enabled: bool,
     #[serde(serialize_with = "json_time::jackson::serialize")]
-    pub created_at: NaiveDateTime,
+    pub created_at: PlainDateTime,
     #[serde(serialize_with = "json_time::jackson::serialize")]
-    pub updated_at: NaiveDateTime,
+    pub updated_at: PlainDateTime,
 }
 
 impl From<User> for UserResponse {

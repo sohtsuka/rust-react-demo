@@ -1,5 +1,5 @@
-use chrono::NaiveDateTime;
 use serde::Serialize;
+use time::PlainDateTime;
 
 use crate::model::enums::BatchJobStatus;
 use crate::util::jackson::{FromJson, JsonObject, NotReadable};
@@ -89,11 +89,11 @@ pub struct OnlineBatchJobResponse {
     pub processing_delay_ms: i32,
     pub current_item: Option<String>,
     #[serde(serialize_with = "json_time::jackson::serialize")]
-    pub created_at: NaiveDateTime,
+    pub created_at: PlainDateTime,
     #[serde(serialize_with = "json_time::jackson::option::serialize")]
-    pub started_at: Option<NaiveDateTime>,
+    pub started_at: Option<PlainDateTime>,
     #[serde(serialize_with = "json_time::jackson::option::serialize")]
-    pub completed_at: Option<NaiveDateTime>,
+    pub completed_at: Option<PlainDateTime>,
     pub recent_events: Vec<String>,
 }
 

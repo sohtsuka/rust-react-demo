@@ -2,14 +2,14 @@ name: rust-react-demo
 
 services:
   postgres:
-    image: postgres:18.3
+    image: docker.io/library/postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     environment:
       POSTGRES_DB: appdb
       POSTGRES_USER: appuser
       POSTGRES_PASSWORD: apppassword
     ports:
       # Java 版 (spring-react-demo, 5432) と同時に起動できるよう 5433 を使う
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:

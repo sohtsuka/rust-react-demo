@@ -1,4 +1,4 @@
-use chrono::NaiveDateTime;
+use time::PlainDateTime;
 
 use crate::model::enums::BatchJobStatus;
 
@@ -18,10 +18,10 @@ pub struct OnlineBatchJob {
     pub current_item: Option<String>,
     /// 直近イベントの JSON 配列 (文字列のまま保持する)
     pub recent_events: String,
-    pub created_at: NaiveDateTime,
-    pub started_at: Option<NaiveDateTime>,
-    pub completed_at: Option<NaiveDateTime>,
-    pub updated_at: NaiveDateTime,
+    pub created_at: PlainDateTime,
+    pub started_at: Option<PlainDateTime>,
+    pub completed_at: Option<PlainDateTime>,
+    pub updated_at: PlainDateTime,
 }
 
 /// INSERT する値 (id・作成日時・更新日時は DB が決める)。
@@ -38,6 +38,6 @@ pub struct NewOnlineBatchJob {
     pub processing_delay_ms: i32,
     pub current_item: Option<String>,
     pub recent_events: String,
-    pub started_at: Option<NaiveDateTime>,
-    pub completed_at: Option<NaiveDateTime>,
+    pub started_at: Option<PlainDateTime>,
+    pub completed_at: Option<PlainDateTime>,
 }

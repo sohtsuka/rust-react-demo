@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(accepted.status, BatchJobStatus::Accepted);
         assert_eq!(accepted.processing_delay_ms, 400);
         assert_eq!(event_texts(&accepted.recent_events), ["ジョブを受け付けました"]);
-        assert!(accepted.recent_events[0].starts_with(&json_time::now_local().format("%Y-%m-%dT").to_string()));
+        assert!(accepted.recent_events[0].starts_with(&format!("{}T", json_time::now_local().date())));
 
         run_to_end().await;
         let done = service.find_by_id(accepted.id).await.unwrap();
