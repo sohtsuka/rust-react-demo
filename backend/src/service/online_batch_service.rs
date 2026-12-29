@@ -82,7 +82,7 @@ impl OnlineBatchService for OnlineBatchServiceImpl {
             // Java 版は非同期処理の例外を誰も受け取らない (Future を見ていない)。ここではログにだけ残す
             if let Err(error) = processor.process(id).await {
                 let message = format!("オンラインバッチ {id} の処理に失敗しました: {error}");
-                tracing::error!("{message}");
+                tracing::error!(message);
             }
         });
         self.find_by_id(id).await
