@@ -22,7 +22,7 @@ pub async fn start_postgres() -> TestDb {
         .unwrap()
         .port();
     let container = Postgres::default()
-        .with_tag("18.7")
+        .with_tag("19.0")
         .with_mapped_port(host_port, 5432.tcp())
         .start()
         .await

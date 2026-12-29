@@ -15,7 +15,7 @@ port="${SQLX_PREPARE_PORT:-55432}"
 name="sqlx-prepare-$$"
 
 "$runtime" run -d --rm --name "$name" -e POSTGRES_PASSWORD=postgres -p "127.0.0.1:${port}:5432" \
-  docker.io/library/postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 >/dev/null
+  docker.io/library/postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8 >/dev/null
 trap '"$runtime" stop "$name" >/dev/null' EXIT
 
 export PGPASSWORD=postgres
