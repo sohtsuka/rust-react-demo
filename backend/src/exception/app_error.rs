@@ -127,7 +127,7 @@ pub async fn log_internal_errors(request: Request, next: Next) -> Response {
     if let Some(InternalErrorLog(detail)) = response.extensions().get::<InternalErrorLog>() {
         // ログの引数は出力されるときだけ評価されるため、メッセージは先に組み立てる
         let message = format!("Unhandled exception for request [{method}] {}: {detail}", uri.path());
-        tracing::error!("{message}");
+        tracing::error!(message);
     }
     response
 }

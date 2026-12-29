@@ -13,17 +13,17 @@ pub async fn log_requests(request: Request, next: Next) -> Response {
     let path = request.uri().path().to_owned();
     let remote = remote.map(|addr| addr.ip().to_string()).unwrap_or_default();
     // ログの引数は出力されるときだけ評価されるため、メッセージは先に組み立てる
-    let request_message = format!("Request: [{method} {path}] from {remote}");
-    tracing::debug!("{request_message}");
+    let message = format!("Request: [{method} {path}] from {remote}");
+    tracing::debug!(message);
 
     let started = Instant::now();
     let response = next.run(request).await;
-    let response_message = format!(
+    let message = format!(
         "Response: [{method} {path}] status={} duration={}ms",
         response.status().as_u16(),
         started.elapsed().as_millis()
     );
-    tracing::debug!("{response_message}");
+    tracing::debug!(message);
     response
 }
 
@@ -40,6 +40,12 @@ mod tests {
 
     #[tokio::test]
     async fn passes_response_through() {
+        let _guard = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_max_level(tracing::Level::DEBUG)
+                .with_test_writer()
+                .finish(),
+        );
         let app = Router::new()
             .route("/ok", get(|| async { "ok" }))
             .layer(middleware::from_fn(log_requests))

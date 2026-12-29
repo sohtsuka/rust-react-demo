@@ -9,7 +9,7 @@ API・DB スキーマ・パスワードハッシュ形式まで互換のまま�
 
 | ソフトウェア | バージョン |
 |---|---|
-| Rust | `rust-toolchain.toml` で固定 (1.98.1) |
+| Rust | `rust-toolchain.toml` で固定 |
 | cargo-llvm-cov / cargo-deny / cargo-audit | Nix で導入 |
 | PostgreSQL | 18.x (Podman / Docker のコンテナ) |
 | Podman または Docker | DB の起動と結合テスト (testcontainers) に使う |
