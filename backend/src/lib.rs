@@ -61,7 +61,8 @@ pub async fn run(config: AppConfig, shutdown: CancellationToken) -> anyhow::Resu
     let pool = db::connect(&config.db).await?;
     db::migrate(&pool, config.apply_testdata).await?;
     let listener = TcpListener::bind(("0.0.0.0", config.server_port)).await?;
-    tracing::info!("Started on port {} (profile: {:?})", config.server_port, config.profile);
+    let message = format!("Started on port {} (profile: {:?})", config.server_port, config.profile);
+    tracing::info!(message);
     let state = AppState::new(config, pool);
     state.sessions.spawn_purge_task(shutdown.clone());
     let batch_service = std::sync::Arc::clone(&state.batch_service);
