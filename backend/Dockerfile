@@ -3,7 +3,7 @@
 # 設定 (config/*.toml) とマイグレーション (migrations/, testdata/) はコンパイル時に
 # バイナリへ埋め込まれるため、実行イメージには配置しない。
 
-FROM docker.io/library/rust:1.100.0-slim@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS build
+FROM docker.io/library/rust:1.100.1-slim@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS build
 WORKDIR /build
 # DB に接続せずにビルドするため .sqlx/ のクエリ情報を使う
 ENV SQLX_OFFLINE=true
